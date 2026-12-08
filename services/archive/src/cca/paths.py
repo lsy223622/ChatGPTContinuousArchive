@@ -56,6 +56,8 @@ def validate_segment(segment: str, *, max_length: int = 200) -> str:
         raise PathValidationError("dot path segment")
     if _SEPARATOR_CHARS.search(segment):
         raise PathValidationError("path separator in segment")
+    if any(ch in ':<>"|?*' for ch in segment):
+        raise PathValidationError("illegal filename character in segment")
     if _CONTROL_CHARS.search(segment):
         raise PathValidationError("control character in segment")
     if segment[-1] in (" ", "."):

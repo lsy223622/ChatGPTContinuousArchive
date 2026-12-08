@@ -261,7 +261,6 @@ class Database:
             check_same_thread=False,
         )
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("PRAGMA synchronous=FULL")
         conn.execute(f"PRAGMA busy_timeout={int(self.timeout_seconds * 1000)}")
@@ -409,6 +408,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
 def initialize_database(path: Path) -> Database:
     """Create the database file and schema if needed (idempotent)."""
     database = Database(path)
+    database.connection().execute("PRAGMA journal_mode=WAL")
     with database.writer() as conn:
         _migrate(conn)
     return database
@@ -425,6 +425,7 @@ def open_database(path: Path) -> Database:
     database = Database(path)
     if path.exists():
         try:
+            database.connection().execute("PRAGMA journal_mode=WAL")
             with database.writer() as conn:
                 _migrate(conn)
         except sqlite3.DatabaseError:

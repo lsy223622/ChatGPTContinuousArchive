@@ -184,7 +184,7 @@ def rebuild_from_raw(
     seen_ids: dict[str, str] = {}
     for relative, absolute in _iter_raw_events(archive):
         try:
-            event, digest, _ = _read_event(absolute)
+            event, digest, size = _read_event(absolute)
         except errors.ArchiveError as exc:
             errors_found.append({"code": exc.code, "detail": {"path": relative}})
             continue
@@ -199,7 +199,7 @@ def rebuild_from_raw(
                 )
             continue
         seen_ids[event.event_id] = digest
-        replay_order.append((event.observed_at_iso, event.event_id, relative, digest))
+        replay_order.append((event.observed_at_iso, event.event_id, relative, digest, event, size))
 
     if not replay_order and not errors_found:
         raise errors.ArchiveError(
@@ -207,7 +207,7 @@ def rebuild_from_raw(
             "no raw events were found under events/",
             exit_code=1,
         )
-    replay_order.sort()
+    replay_order.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
     del seen_ids
 
     # --- choose output --------------------------------------------------------
@@ -246,28 +246,40 @@ def rebuild_from_raw(
     replayed = 0
     try:
         engine = IngestEngine(archive, raw_store, database)
-        for _, _, relative, expected_digest in replay_order:
+        batch_size = 500
+        for start in range(0, len(replay_order), batch_size):
+            chunk = replay_order[start : start + batch_size]
             try:
-                event, digest, size = _read_event(archive.resolve_relative(relative))
-                if digest != expected_digest:
-                    raise errors.ArchiveError(errors.RAW_HASH_MISMATCH)
                 with database.writer() as conn:
-                    engine.replay_event(
-                        conn,
-                        event,
-                        raw_relative_path=relative,
-                        raw_sha256=digest,
-                        raw_size=size,
-                    )
-                replayed += 1
-            except errors.ArchiveError as exc:
-                errors_found.append(
-                    {"code": exc.code, "detail": {"path": relative}}
-                )
-            except sqlite3.Error:
-                errors_found.append(
-                    {"code": errors.STORAGE_ERROR, "detail": {"path": relative}}
-                )
+                    for _, _, relative, digest, event, size in chunk:
+                        engine.replay_event(
+                            conn,
+                            event,
+                            raw_relative_path=relative,
+                            raw_sha256=digest,
+                            raw_size=size,
+                        )
+                replayed += len(chunk)
+            except (errors.ArchiveError, sqlite3.Error):
+                for _, _, relative, digest, event, size in chunk:
+                    try:
+                        with database.writer() as conn:
+                            engine.replay_event(
+                                conn,
+                                event,
+                                raw_relative_path=relative,
+                                raw_sha256=digest,
+                                raw_size=size,
+                            )
+                        replayed += 1
+                    except errors.ArchiveError as exc:
+                        errors_found.append(
+                            {"code": exc.code, "detail": {"path": relative}}
+                        )
+                    except sqlite3.Error:
+                        errors_found.append(
+                            {"code": errors.STORAGE_ERROR, "detail": {"path": relative}}
+                        )
         registered_blobs = register_existing_blob_files(archive, database, blobs)
         asset_service = AssetService(archive, database, blobs)
         restored_bindings = asset_service.apply_bindings_after_rebuild(database)

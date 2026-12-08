@@ -178,7 +178,7 @@ class Viewer:
     """Read-only queries over the archive for the local web page."""
 
     def __init__(self, control_root: Path) -> None:
-        self.control_root = Path(control_root)
+        self.control_root = Path(control_root).resolve()
         self.web_dir = Path(__file__).with_name("web")
 
     # --- accounts -----------------------------------------------------------
@@ -614,7 +614,7 @@ class Viewer:
         if not db_path.is_file():
             raise ViewerError("unknown_account", 404, "unknown account")
         connection = sqlite3.connect(
-            f"file:{db_path}?mode=ro", uri=True, timeout=10.0
+            f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=10.0
         )
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only = ON")

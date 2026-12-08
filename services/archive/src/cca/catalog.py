@@ -78,13 +78,22 @@ class CatalogService:
             (ref,),
         )
 
-    def _entry(self, raw: object, previous: dict | None = None) -> dict | None:
+    def _entry(
+        self,
+        raw: object,
+        previous: dict | None = None,
+        conversations_by_ref: dict[str, object] | None = None,
+    ) -> dict | None:
         if not isinstance(raw, dict):
             return None
         ref = raw.get("conversation_ref")
         if not isinstance(ref, str) or not ref.startswith("chatgpt:"):
             return None
-        conversation = self._conversation(ref)
+        conversation = (
+            conversations_by_ref.get(ref)
+            if conversations_by_ref is not None
+            else self._conversation(ref)
+        )
         title = raw.get("title") if isinstance(raw.get("title"), str) else None
         if title is None and conversation is not None:
             title = conversation["title"]
@@ -107,10 +116,20 @@ class CatalogService:
                 for entry in old["items"] + old["deleted"]
                 if isinstance(entry.get("conversation_ref"), str)
             }
+            conversations_by_ref = {
+                row["source_key"]: row
+                for row in self.db.query_all(
+                    "SELECT id, scope_id, source_key, title FROM conversations"
+                )
+            }
             alive: list[dict] = []
             seen: set[str] = set()
             for raw in items:
-                entry = self._entry(raw, old_by_ref.get(raw.get("conversation_ref")) if isinstance(raw, dict) else None)
+                entry = self._entry(
+                    raw,
+                    old_by_ref.get(raw.get("conversation_ref")) if isinstance(raw, dict) else None,
+                    conversations_by_ref=conversations_by_ref,
+                )
                 if entry is None or entry["conversation_ref"] in seen:
                     continue
                 seen.add(entry["conversation_ref"])

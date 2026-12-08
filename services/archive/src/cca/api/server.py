@@ -292,10 +292,11 @@ class _CcaRequestHandler(BaseHTTPRequestHandler):
                 raise errors.ArchiveError(errors.UNAUTHORIZED, http_status=401)
 
         body = b""
+        asset_length: int | None = None
         if method == "POST":
             if path == "/v1/assets":
-                # Small-file convenience path; large assets use upload sessions.
-                body = self._read_body(ASSET_BODY_LIMIT)
+                # Small-file convenience path; stream directly without buffering 64 MiB.
+                asset_length = self._validate_content_length(ASSET_BODY_LIMIT)
             elif session_match is not None and session_match.group("action") == "chunks":
                 body = self._read_body(UPLOAD_CHUNK_BYTES)
             else:
@@ -317,7 +318,7 @@ class _CcaRequestHandler(BaseHTTPRequestHandler):
                 pairing_row,
                 query,
                 self.headers,
-                _memory_chunks(body),
+                self._stream_exact(asset_length or 0),
             )
         elif path == "/v1/assets/sessions":
             payload = routes.route_asset_session_create(service, pairing_row, body)
@@ -444,7 +445,7 @@ class _CcaRequestHandler(BaseHTTPRequestHandler):
             pass
 
     # --- body helpers -----------------------------------------------------------
-    def _read_body(self, limit: int) -> bytes:
+    def _validate_content_length(self, limit: int) -> int:
         if self.headers.get("Transfer-Encoding"):
             raise errors.ArchiveError(errors.INVALID_REQUEST, http_status=400)
         length_header = self.headers.get("Content-Length")
@@ -462,7 +463,22 @@ class _CcaRequestHandler(BaseHTTPRequestHandler):
             if length <= _MAX_DRAIN_BYTES:
                 self._discard(length)
             raise errors.ArchiveError(errors.PAYLOAD_TOO_LARGE, http_status=413)
-        return self._read_exact(length)
+        return length
+
+    def _read_body(self, limit: int) -> bytes:
+        return self._read_exact(self._validate_content_length(limit))
+
+    def _stream_exact(self, length: int):
+        remaining = length
+        while remaining > 0:
+            try:
+                chunk = self.rfile.read(min(_READ_CHUNK, remaining))
+            except (socket.timeout, TimeoutError):
+                raise errors.ArchiveError(errors.INVALID_REQUEST, http_status=400)
+            if not chunk:
+                raise errors.ArchiveError(errors.INVALID_REQUEST, http_status=400)
+            remaining -= len(chunk)
+            yield chunk
 
     def _read_exact(self, length: int) -> bytes:
         chunks: list[bytes] = []

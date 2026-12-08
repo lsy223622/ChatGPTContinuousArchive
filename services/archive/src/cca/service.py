@@ -48,9 +48,11 @@ class RenderQueue:
         *,
         render_one: Callable[[str], None],
         refresh_catalog: Callable[[], None],
+        on_thread_exit: Callable[[], None] | None = None,
     ) -> None:
         self._render_one = render_one
         self._refresh_catalog = refresh_catalog
+        self._on_thread_exit = on_thread_exit
         self._cond = threading.Condition()
         self._pending: set[str] = set()
         self._backlog: list[str] = []
@@ -123,29 +125,36 @@ class RenderQueue:
             self._busy = True
             if self._pending:
                 return self._pending.pop()
-            if self._catalog_dirty and not self._backlog:
+            if self._catalog_dirty:
                 self._catalog_dirty = False
                 return "\x00catalog"
             return self._backlog.pop(0)
 
     def _run(self) -> None:
-        while True:
-            item = self._next()
-            if item is None:
-                return
-            try:
-                if item == "\x00catalog":
-                    self._refresh_catalog()
-                else:
-                    self._render_one(item)
-            except Exception:  # noqa: BLE001 - a stale view must not kill the worker
-                with self._cond:
-                    self._errors += 1
-            finally:
-                with self._cond:
-                    self._rendered += 1
-                    self._busy = False
-                    self._cond.notify_all()
+        try:
+            while True:
+                item = self._next()
+                if item is None:
+                    return
+                try:
+                    if item == "\x00catalog":
+                        self._refresh_catalog()
+                    else:
+                        self._render_one(item)
+                except Exception:  # noqa: BLE001 - a stale view must not kill the worker
+                    with self._cond:
+                        self._errors += 1
+                finally:
+                    with self._cond:
+                        self._rendered += 1
+                        self._busy = False
+                        self._cond.notify_all()
+        finally:
+            if self._on_thread_exit is not None:
+                try:
+                    self._on_thread_exit()
+                except Exception:  # noqa: BLE001
+                    pass
 
 
 class ArchiveService:
@@ -183,6 +192,7 @@ class ArchiveService:
             self._render_queue = RenderQueue(
                 render_one=lambda conversation_id: self.render_many([conversation_id]),
                 refresh_catalog=self.catalog.refresh_from_db,
+                on_thread_exit=self.db.close_thread_connection,
             )
         router = getattr(self, "account_router", None)
         if router is not None and not getattr(router, "_async_rendering", False):

@@ -16,6 +16,7 @@ extension background worker submits it to localhost.
 
 from __future__ import annotations
 
+import hmac
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -191,7 +192,7 @@ class PairingService:
             submitted_hash = sha256_hex(
                 normalize_pairing_code(pairing_code).encode("utf-8")
             )
-            if submitted_hash != active.get("code_hash"):
+            if not hmac.compare_digest(submitted_hash, str(active.get("code_hash") or "")):
                 self._record_failure_locked(state)
                 # The limit is enforced on the *next* attempt (pre-check above),
                 # so the fifth wrong code still reports 401 and the sixth 429.

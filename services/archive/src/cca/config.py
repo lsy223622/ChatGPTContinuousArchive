@@ -187,7 +187,7 @@ class ArchiveRoot:
         return fmt
 
     # --- path construction ------------------------------------------------------
-    def inside(self, *parts: str) -> Path:
+    def inside(self, *parts: str, create_parents: bool = False) -> Path:
         """Join validated path components and verify the result stays in-root."""
         try:
             safe = [validate_segment(part) for part in parts]
@@ -199,7 +199,8 @@ class ArchiveRoot:
                 detail={"reason": exc.reason},
             ) from exc
         candidate = self.root.joinpath(*safe)
-        ensure_parent(candidate)
+        if create_parents:
+            ensure_parent(candidate)
         if not is_inside(self.root, candidate):
             raise errors.ArchiveError(
                 errors.INVALID_REQUEST,

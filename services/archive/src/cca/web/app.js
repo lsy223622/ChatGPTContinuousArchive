@@ -1257,8 +1257,11 @@
     var messages = Array.isArray(payload.messages) ? payload.messages : [];
     if (!messages.length) {
       list.appendChild(el("p", "meta", "这个会话还没有可显示的消息。"));
+    } else {
+      var fragment = document.createDocumentFragment();
+      messages.forEach(function (message) { fragment.appendChild(renderMessage(message)); });
+      list.appendChild(fragment);
     }
-    messages.forEach(function (message) { list.appendChild(renderMessage(message)); });
 
     var unlinked = byId("unlinked-assets");
     clear(unlinked);
