@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "synthetic": true,
+  "generator": "tests/fixtures/generate.py",
+  "description": "Deterministic synthetic attachment fixtures for the CCA offline harness. All bytes and identifiers are fictional; no real data and no network.",
+  "evidence_label": "fixture_passed",
+  "warning": "Never treat these bytes as real user attachments. login-page.html intentionally simulates an HTML response for a binary request and must be rejected as a blob.",
+  "files": [
+    {
+      "key": "empty-bin",
+      "path": "empty.bin",
+      "filename": "empty.bin",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mime": "application/octet-stream",
+      "category": "empty",
+      "synthetic": true,
+      "note": "0-byte synthetic file; used to test empty payload handling."
+    },
+    {
+      "key": "hello-text",
+      "path": "hello.txt",
+      "filename": "hello.txt",
+      "size": 122,
+      "sha256": "31c9afe5377e8fde34f6aa7f21e4277bd04eaa4223721a7911899e6fbca399a8",
+      "mime": "text/plain",
+      "category": "text",
+      "synthetic": true,
+      "note": "Small synthetic text file."
+    },
+    {
+      "key": "identical-a",
+      "path": "identical-a.txt",
+      "filename": "identical-a.txt",
+      "size": 70,
+      "sha256": "5fd631c5691585975b628502ae7b569171ce55406e1011cbb37d308407152804",
+      "mime": "text/plain",
+      "category": "same_hash_different_name",
+      "synthetic": true,
+      "note": "Byte-identical to identical-b.txt; SHA-256 dedupe candidate."
+    },
+    {
+      "key": "identical-b",
+      "path": "identical-b.txt",
+      "filename": "identical-b.txt",
+      "size": 70,
+      "sha256": "5fd631c5691585975b628502ae7b569171ce55406e1011cbb37d308407152804",
+      "mime": "text/plain",
+      "category": "same_hash_different_name",
+      "synthetic": true,
+      "note": "Byte-identical to identical-a.txt; SHA-256 dedupe candidate."
+    },
+    {
+      "key": "same-name-a",
+      "path": "same-name-a/synthetic-shared-name.txt",
+      "filename": "synthetic-shared-name.txt",
+      "size": 63,
+      "sha256": "8cf5c12bf00bc2f3c65f7708e6c88374a39438130af58289d1e73fd264cae374",
+      "mime": "text/plain",
+      "category": "same_name_different_content",
+      "synthetic": true,
+      "note": "Same basename as same-name-b, different bytes/hash."
+    },
+    {
+      "key": "same-name-b",
+      "path": "same-name-b/synthetic-shared-name.txt",
+      "filename": "synthetic-shared-name.txt",
+      "size": 63,
+      "sha256": "879e5322f36d2929d0c222492bc5caa152b7f0c0bab5fc6494a80cd31e7aa74d",
+      "mime": "text/plain",
+      "category": "same_name_different_content",
+      "synthetic": true,
+      "note": "Same basename as same-name-a, different bytes/hash."
+    },
+    {
+      "key": "tiny-png",
+      "path": "tiny-synthetic.png",
+      "filename": "tiny-synthetic.png",
+      "size": 100,
+      "sha256": "ec015cd8298f35cc0d9f33f9c44a2e869a3696673af4019a3f6d54162fab08db",
+      "mime": "image/png",
+      "category": "image",
+      "synthetic": true,
+      "note": "Tiny valid PNG (4x4 RGBA), fixed constant with validated CRCs."
+    },
+    {
+      "key": "html-as-binary",
+      "path": "login-page.html",
+      "filename": "login-page.html",
+      "size": 542,
+      "sha256": "f19abe7a84d3d1f048fdb33b274826e4662b1e6a25a1f13550416527dca1beb3",
+      "mime": "text/html",
+      "category": "html_as_binary",
+      "synthetic": true,
+      "note": "Simulates a server returning an HTML login page with HTTP 200 for a binary request. Must never be accepted as a verified blob; treat page content as untrusted. No scripts/forms/external resources inside."
+    }
+  ]
+}

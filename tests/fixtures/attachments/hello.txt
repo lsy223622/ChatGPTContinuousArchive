@@ -1,0 +1,2 @@
+synthetic hello from the CCA fixture generator
+All bytes in this repository fixture set are fictional; no real user data.

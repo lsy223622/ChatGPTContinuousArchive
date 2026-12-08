@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "extension_version": "0.1.0-synthetic",
+  "synthetic": true,
+  "fixture": "unknown-fields",
+  "note": "SYNTHETIC fixture. Valid M1 envelope batch carrying unknown extra fields at envelope, payload and provenance level. Parsers must preserve raw JSON and report compatibility warnings; nothing here is real user data.",
+  "events": [
+    {
+      "schema_version": 1,
+      "event_id": "synthetic-ev-unknown-fields-0001",
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "conversation_observed",
+      "observed_at": "2026-10-20T00:00:00.000Z",
+      "conversation_ref": "conv-synthetic-1",
+      "message_ref": null,
+      "source_revision": null,
+      "payload": {
+        "conversation_key": "conv-synthetic-1",
+        "stable": true,
+        "title": "Synthetic conversation with future fields",
+        "aliases": [],
+        "completeness": "visible_dom_only",
+        "visible_message_refs": [
+          "synthetic-m1",
+          "synthetic-m2"
+        ],
+        "disappeared_message_refs": [],
+        "warnings": [],
+        "future_payload_field": {
+          "kind": "synthetic_future",
+          "values": [1, 2, 3]
+        }
+      },
+      "provenance": {
+        "page_path": "/c/conv-synthetic-1",
+        "capture_method": "dom",
+        "adapter_id": "synthetic_dom_v1",
+        "extractor_version": "0.1.0",
+        "selector_confidence": 0.9,
+        "tab_session_id": "tab-synthetic-1",
+        "page_visible": true,
+        "observed_client_at": "2026-10-20T00:00:00.000Z",
+        "future_provenance_field": "synthetic-unknown"
+      },
+      "future_envelope_field": {
+        "preserve": true,
+        "nested": ["synthetic", 42, null]
+      }
+    },
+    {
+      "schema_version": 1,
+      "event_id": "synthetic-ev-unknown-fields-0002",
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "message_observed",
+      "observed_at": "2026-10-20T00:00:01.000Z",
+      "conversation_ref": "conv-synthetic-1",
+      "message_ref": "synthetic-m1",
+      "source_revision": null,
+      "payload": {
+        "message_key": "synthetic-m1",
+        "role": "user",
+        "text": "Synthetic user question with an unknown payload field.",
+        "content_kind": "text",
+        "stream_state": "settled",
+        "parent_key": null,
+        "sequence": 1,
+        "completeness": "visible_dom_only",
+        "warnings": [],
+        "future_message_field": "synthetic-unknown-message-field"
+      },
+      "provenance": {
+        "page_path": "/c/conv-synthetic-1",
+        "capture_method": "dom",
+        "adapter_id": "synthetic_dom_v1",
+        "extractor_version": "0.1.0",
+        "selector_confidence": 0.9,
+        "tab_session_id": "tab-synthetic-1",
+        "page_visible": true,
+        "observed_client_at": "2026-10-20T00:00:01.000Z"
+      }
+    },
+    {
+      "schema_version": 1,
+      "event_id": "synthetic-ev-unknown-fields-0003",
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "message_observed",
+      "observed_at": "2026-10-20T00:00:02.000Z",
+      "conversation_ref": "conv-synthetic-1",
+      "message_ref": "synthetic-m2",
+      "source_revision": null,
+      "payload": {
+        "message_key": "synthetic-m2",
+        "role": "assistant",
+        "text": "Synthetic assistant reply with unknown extra fields preserved in raw JSON.",
+        "content_kind": "markdown",
+        "stream_state": "settled",
+        "parent_key": "synthetic-m1",
+        "sequence": 1,
+        "completeness": "visible_dom_only",
+        "warnings": [],
+        "future_nested_object": {
+          "a": [true, false],
+          "b": "synthetic"
+        }
+      },
+      "provenance": {
+        "page_path": "/c/conv-synthetic-1",
+        "capture_method": "dom",
+        "adapter_id": "synthetic_dom_v1",
+        "extractor_version": "0.1.0",
+        "selector_confidence": 0.9,
+        "tab_session_id": "tab-synthetic-1",
+        "page_visible": true,
+        "observed_client_at": "2026-10-20T00:00:02.000Z"
+      }
+    }
+  ]
+}

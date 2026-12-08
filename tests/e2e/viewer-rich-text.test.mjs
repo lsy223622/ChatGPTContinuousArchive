@@ -1,0 +1,356 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { scratchEnv } from "../../scripts/scratch.mjs";
+import path from "node:path";
+import { chromium } from "playwright";
+import { findBrowserExecutable } from "./helpers/browser.mjs";
+import { conversationEvent, messageEvent, assetEvent } from "../integration/helpers/events.mjs";
+import { initArchive, pairClient, postEvents, startArchive } from "../integration/helpers/python-services.mjs";
+
+test("Viewer preserves Markdown structure and renders math without network resources", { timeout: 45000 }, async (t) => {
+  const root = mkdtempSync(path.join(scratchEnv().TMP, "cca-e2e-viewer-"));
+  let app;
+  let server;
+  t.after(async () => {
+    try {
+      await app?.close();
+      await server?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  const archive = initArchive(root);
+  server = startArchive(root);
+  const { baseUrl } = await server.ready;
+  const pair = await pairClient(baseUrl, archive.pairingCode);
+  app = await chromium.launch({ executablePath: findBrowserExecutable(), headless: true });
+  const { status, json } = await postEvents(baseUrl, pair.token, [
+    conversationEvent({conversationKey: "viewer-fixture", title: "Rich viewer fixture"}),
+    messageEvent({
+      conversationKey: "viewer-fixture",
+      messageKey: "assistant-markdown",
+      text: [
+        "- outer",
+        "  - inner",
+        "",
+        "4. ordered",
+        "",
+        "| A | B |",
+        "| - | - |",
+        "| a\\|b | c |",
+        "",
+        '<list marker="number" gap={2}>',
+        "  <list-item>",
+        "    **Structured step**",
+        "",
+        "    Body of the step.",
+        "  </list-item>",
+        "</list>",
+        "",
+        "~~~html",
+        "<box>literal</box>",
+        "~~~",
+        "",
+        "$x^2$ and \\(y^2\\)",
+        "",
+        "$$",
+        "\\frac{1}{2}",
+        "$$",
+        "",
+        '<WritingBlock id="example">**Separate draft**</WritingBlock>',
+        "",
+        '<box border><grid columns={2}><grid-item><box background="#EAF3FF" height="56px"/><caption>Blue</caption></grid-item><grid-item><AsyncImage query="example"/></grid-item></grid></box>',
+        "",
+        '<box border><Link url="https://example.invalid/read" title="Read the article"/>',
+        'Evidence <Cite refs={["turn123view1","turn123view2"]}/></box>',
+        "",
+        '{@body const [carrier,setCarrier] = DIL.useState("a")}',
+        '{@body const [recovery,setRecovery] = DIL.useState("keep")}',
+        '{@body const [monitor,setMonitor] = DIL.useState(true)}',
+        '{@body const [notify,setNotify] = DIL.useState(true)}',
+        '<box border radius="xl" gap={3}>',
+        '  <row justify="between">**Policy example** <badge>Preview</badge></row>',
+        '  <col><label>Preferred carrier</label><radio-group value={carrier} direction="row">',
+        '    <radio value="a">Carrier A</radio><radio value="b">Carrier B</radio>',
+        '  </radio-group></col>',
+        '  <col><label>Match target</label><box><text>example.invalid</text><caption>Domain match</caption></box></col>',
+        '  <col><label>Fallback</label><radio-group value={recovery} direction="col">',
+        '    <radio value="keep">Keep</radio><radio value="stop">Stop</radio>',
+        '  </radio-group></col>',
+        '  <divider/>',
+        '  <checkbox checked={monitor} onChange={setMonitor}>Monitor status</checkbox>',
+        '  <checkbox checked={notify} onChange={setNotify}>Send a notification</checkbox>',
+        '  <button block onClick={()=>GenUI.issueNewTurn("Policy: " + ({a:"network alpha",b:"network beta"}[carrier]) + ", " + ({keep:"retain",stop:"disable"}[recovery]) + ", monitor " + (monitor?"on":"off") + ", notification " + (notify?"on":"off") + ".")}>Apply policy</button>',
+        '</box>',
+        "",
+        '{@body const [exam,setExam] = DIL.useState("A")}',
+        '{@body const [focus,setFocus] = DIL.useState("Original default")}',
+        '<box border gap={3}>',
+        '  **Exam result**',
+        '  <radio-group value={exam}><radio value="A">Choice A</radio><radio value="B">Choice B</radio></radio-group>',
+        '  <divider/>',
+        '  **Study focus**',
+        '  <radio-group value={focus}><radio value="Reading">Reading</radio><radio value="Writing">Writing</radio></radio-group>',
+        '  <button block onClick={()=>GenUI.issueNewTurn("Exam: " + exam + "\\nFocus: " + focus)}>Preview exam</button>',
+        '</box>',
+        "",
+        '{@body const words = ["first","second"]}',
+        '{@body const [answers,setAnswers] = DIL.useState(Array(2).fill(""))}',
+        '<box border gap={3}>',
+        '  {#each words as word,i}',
+        '    <box>**{i+1}. {word}**',
+        '      <input value={answers[i]} placeholder="Answer" onChange={v=>setAnswers(old=>old.map((x,j)=>j===i?v:x))}/>',
+        '    </box>',
+        '  {/each}',
+        '  <button block onClick={()=>GenUI.issueNewTurn("Review:\\n"+words.map((w,i)=>`${i+1}. ${w}: ${answers[i]||"Pass"}`).join("\\n"))}>Preview words</button>',
+        '</box>',
+        "",
+        "![remote](https://example.invalid/image.png)",
+        "",
+        '<div><b onclick="return false">Safe HTML</b><img src="https://example.invalid/raw.png"></div>',
+      ].join("\n"),
+      extraPayload: {
+        content_kind: "markdown",
+        citation_sources: { turn123view1: { url: "https://example.invalid/review", title: "Archived review" } },
+      },
+    }),
+    messageEvent({
+      conversationKey: "viewer-fixture",
+      messageKey: "assistant-image-row",
+      text: "Example list\n1. A verified row",
+      observedAt: "2026-10-20T00:00:02.000Z",
+      extraPayload: { structure: [
+        {kind:"layout", component:"row", children:[
+          {kind:"layout", component:"box", children:[
+            {kind:"layout", component:"asyncimage", children:[
+              {kind:"image", asset_key:"assistant-image-row:inline:12345678", alt:"Archived example"},
+            ]},
+          ]},
+          {kind:"layout", component:"box", children:[
+            {kind:"paragraph", text:"1. A verified row"},
+            {kind:"list", items:["First detail", "Second detail"]},
+          ]},
+        ]},
+      ] },
+    }),
+    messageEvent({
+      conversationKey: "viewer-fixture",
+      messageKey: "assistant-image-row",
+      text: 'Example list\n<row><AsyncImage query="first" aspectRatio="5:4" maxWidth="144px"/><box>**<Entity category="people" value="1. A verified row"/>**\n\n- First detail\n- Second detail</box></row>\n<row><AsyncImage query="second"/><box>Another row</box></row>',
+      observedAt: "2026-10-20T00:00:03.000Z",
+      source: "history_api",
+      extraPayload: { content_kind:"markdown", completeness:"provider_history_api" },
+    }),
+    assetEvent({ conversationKey: "viewer-fixture", messageKey: "assistant-image-row", assetKey: "assistant-image-row:inline:12345678", displayName: "Archived example", mimeHint: null, byteSizeHint: null }),
+    assetEvent({ conversationKey: "viewer-fixture", messageKey: "assistant-image-row", assetKey: "assistant-image-row:asset:0", displayName: "Archived example", mimeHint: null, byteSizeHint: null }),
+    assetEvent({ conversationKey: "viewer-fixture", messageKey: "assistant-image-row", assetKey: "assistant-image-row:attachment:standalone", displayName: "Standalone image", mimeHint: null, byteSizeHint: null }),
+    assetEvent({ conversationKey: "viewer-fixture", messageKey: "assistant-image-row", assetKey: "assistant-image-row:asset:unbacked", displayName: "Unrelated reference", mimeHint: null, byteSizeHint: null }),
+    assetEvent({ conversationKey: "viewer-fixture", messageKey: "assistant-image-row", assetKey: "assistant-image-row:asset:report", displayName: "notes.txt", mimeHint: "text/plain", byteSizeHint: 11 }),
+    messageEvent({
+      conversationKey: "viewer-fixture",
+      messageKey: "assistant-dom",
+      text: "Use npm test now",
+      extraPayload: { structure: [
+        { kind: "layout", component: "box", options: {background: "#252827", color: "rgb(237, 237, 237)", paddingPx: "12px"}, children: [
+          { kind: "layout", component: "icon", options: {fontSize: "20px"}, children: [{ kind: "svg", markup: '<svg viewBox="0 0 24 24"><path d="M0 0L24 24"/></svg>' }] },
+          { kind: "layout", component: "box", options: {}, children: [{kind: "layout", component: "title", options: {color: "rgb(255, 255, 255)"}, children: [{kind:"paragraph", text: "White label"}]}] },
+        { kind: "paragraph", text: "Use npm test now", inline_markdown: "Use `npm test` **now**" },
+        ] },
+        { kind: "layout", component: "imagecollage", options: {}, children: [
+          { kind: "image", asset_key: "assistant-dom:inline:12345678", legacy_asset_key:"assistant-dom:asset:0", alt: "test photo", options:{fit:"cover",position:"83% 50%"} },
+          { kind: "image" }, { kind: "image" },
+        ] },
+        { kind: "paragraph", text: "Below the collage" },
+        { kind: "layout", component:"row", options:{}, children:[
+          { kind:"layout", component:"asyncimage", options:{width:"100%", height:"100%", aspectRatio:"16:9"}, children:[{kind:"image", asset_key:"assistant-dom:inline:12345678"}] },
+          { kind:"layout", component:"box", options:{width:"100%"}, children:[{kind:"paragraph", text:"A caption long enough to wrap onto another line on a narrow page."}] }
+        ] },
+        { kind:"layout", component:"icon", options:{name:"square-round-corner"}, children:[] },
+      ] },
+    }),
+    assetEvent({ conversationKey: "viewer-fixture", messageKey: "assistant-dom", assetKey: "assistant-dom:inline:12345678", displayName: "inline.png", mimeHint: null, byteSizeHint: null }),
+    assetEvent({conversationKey:"viewer-fixture", messageKey:"assistant-dom", assetKey:"assistant-dom:asset:0", displayName:"inline.png", mimeHint:null, byteSizeHint:null}),
+    messageEvent({conversationKey:"viewer-fixture", messageKey:"user-photo", role:"user", text:"这张示意图怎么画？"}),
+    messageEvent({conversationKey:"viewer-fixture", messageKey:"user-long", role:"user", text:"请把这条比较长的消息排成自然宽度，空间不足时再换行。我希望它能使用对话区域的大半宽度。"}),
+    messageEvent({
+      conversationKey: "search-fixture", messageKey: "search-target",
+      text: ["开头出现定位词一次。", ...Array(45).fill("用于拉开距离的正文。"), "**第二处定位词**在消息后面。"].join("\n\n"),
+      extraPayload: {content_kind: "markdown"},
+    }),
+    ...["user-photo:attachment:file", "user-photo:multimodal:1"].map(assetKey =>
+      assetEvent({conversationKey:"viewer-fixture", messageKey:"user-photo", assetKey, displayName:"user.png", mimeHint:null, byteSizeHint:null})),
+  ]);
+  assert.equal(status, 200);
+  assert.ok(json.results.every((result) => result.status === "durable_accepted"));
+
+  for (const key of ["assistant-image-row:inline:12345678","assistant-image-row:attachment:standalone","assistant-dom:inline:12345678","user-photo:attachment:file","user-photo:multimodal:1"]) {
+    const lookup = await fetch(baseUrl + "/v1/assets/lookup?asset_key=" + encodeURIComponent(key),
+    {headers: {Authorization: "Bearer " + pair.token}}).then(r => r.json());
+  const upload = await fetch(baseUrl + "/v1/assets?asset_ref_id=" + lookup.asset_ref_id, {
+    method: "POST", headers: {Authorization: "Bearer " + pair.token, "Content-Type": "image/png"},
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+tJwAAAABJRU5ErkJggg==", "base64"),
+  });
+    assert.equal(upload.status, 200);
+  }
+  const page = await app.newPage();
+  const errors = [];
+  const external = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", async (route) => {
+    if (new URL(route.request().url()).origin === baseUrl) {
+      await route.continue();
+    } else {
+      external.push(route.request().resourceType());
+      await route.abort();
+    }
+  });
+  await page.goto(baseUrl + "/viewer");
+  await page.locator(".conversation-item").filter({hasText: "Rich viewer fixture"}).click();
+  const content = page.locator("article.message .content");
+  await content.last().waitFor();
+  const markdown = content.filter({ hasText: "outer" });
+  const dom = content.filter({ hasText: "Use npm test now" });
+  assert.equal(await markdown.count(), 1);
+  assert.equal(await dom.count(), 1);
+  assert.equal(await markdown.locator("ul li ul li").textContent(), "inner");
+  assert.equal(await markdown.locator("ol[start]").getAttribute("start"), "4");
+  assert.deepEqual(await markdown.locator("tbody td").allTextContents(), ["a|b", "c"]);
+  assert.equal((await markdown.locator("pre code").textContent()).trim(), "<box>literal</box>");
+  assert.equal(await markdown.locator("math").count(), 3);
+  assert.equal(await markdown.locator("b").getAttribute("onclick"), null);
+  assert.equal(await markdown.getByRole("link", { name: "Read the article" }).getAttribute("href"), "https://example.invalid/read");
+  assert.equal(await markdown.getByRole("link", { name: "Archived review" }).getAttribute("href"), "https://example.invalid/review");
+  assert.equal(await markdown.getByText("引用 1 条，来源未归档", { exact: false }).count(), 1);
+  assert.equal(await markdown.locator("img").count(), 0);
+  const carrier = markdown.getByRole("radiogroup", {name: "Preferred carrier"});
+  const fallback = markdown.getByRole("radiogroup", {name: "Fallback"});
+  assert.ok(await carrier.getByRole("radio", {name: "Carrier A"}).isChecked());
+  assert.ok(await fallback.getByRole("radio", {name: "Keep"}).isChecked());
+  assert.equal(await carrier.evaluate(group => getComputedStyle(group).flexDirection), "row");
+  assert.equal(await fallback.evaluate(group => getComputedStyle(group).flexDirection), "column");
+  const policy = carrier.locator("xpath=ancestor::*[@data-local-form]");
+  await policy.getByText("查看完整提交文本", {exact:true}).click();
+  const prompt = policy.locator(".gen-local-prompt p");
+  assert.equal(await prompt.textContent(), "Policy: network alpha, retain, monitor on, notification on.");
+  await carrier.getByRole("radio", {name: "Carrier B"}).check();
+  assert.equal(await prompt.textContent(), "Policy: network beta, retain, monitor on, notification on.");
+  assert.equal(await carrier.getByRole("radio", {name: "Carrier A"}).isChecked(), false);
+  assert.ok(await fallback.getByRole("radio", {name: "Keep"}).isChecked());
+  assert.ok(await markdown.getByRole("checkbox", {name: "Monitor status"}).isChecked());
+  const notify = markdown.getByRole("checkbox", {name: "Send a notification"});
+  assert.ok(await notify.isChecked());
+  await notify.uncheck();
+  assert.ok(await markdown.getByRole("checkbox", {name: "Monitor status"}).isChecked());
+  assert.equal(await notify.isChecked(), false);
+  await fallback.getByRole("radio", {name: "Stop"}).check();
+  assert.equal(await prompt.textContent(), "Policy: network beta, disable, monitor on, notification off.");
+  assert.equal(await markdown.getByText("Match target", {exact:true}).count(), 1);
+  assert.equal(await markdown.getByText("Domain match", {exact:true}).count(), 1);
+  assert.equal(await markdown.getByText("Preview", {exact:true}).count(), 1);
+  assert.ok(await markdown.getByRole("button", {name: "Apply policy"}).isDisabled());
+  const studyFocus = markdown.getByRole("radiogroup", {name: "Study focus"});
+  const exam = studyFocus.locator("xpath=ancestor::*[@data-local-form]");
+  await exam.getByText("查看完整提交文本", {exact:true}).click();
+  const examPrompt = exam.locator(".gen-local-prompt p");
+  assert.equal(await studyFocus.locator("input:checked").count(), 0);
+  assert.equal(await examPrompt.textContent(), "Exam: A\nFocus: Original default");
+  await exam.getByRole("radio", {name: "Choice B"}).check();
+  await studyFocus.getByRole("radio", {name: "Writing"}).check();
+  assert.equal(await examPrompt.textContent(), "Exam: B\nFocus: Writing");
+  assert.equal(await prompt.textContent(), "Policy: network beta, disable, monitor on, notification off.");
+  const field = markdown.getByRole("textbox", {name: "2. second"});
+  const recall = field.locator("xpath=ancestor::*[@data-local-form]");
+  await recall.getByText("查看完整提交文本", {exact:true}).click();
+  assert.equal(await recall.locator(".gen-local-prompt p").textContent(), "Review:\n1. first: Pass\n2. second: Pass");
+  await field.fill("New answer");
+  assert.equal(await recall.locator(".gen-local-prompt p").textContent(), "Review:\n1. first: Pass\n2. second: New answer");
+  assert.equal(await markdown.getByText("DIL.useState", {exact:false}).count(), 0);
+  assert.equal(await markdown.locator(".widget-raw").count(), 0);
+  assert.equal(await dom.locator("p code").textContent(), "npm test");
+  assert.equal(await dom.locator("strong").textContent(), "now");
+  assert.equal(await markdown.locator(".writing-block strong").textContent(), "Separate draft");
+  assert.equal(await markdown.locator('[data-layout="grid-item"]').count(), 2);
+  assert.equal((await markdown.locator('[data-layout="grid"] [data-layout="caption"]').textContent()).trim(), "Blue");
+  assert.equal(await markdown.locator('[data-layout="asyncimage"]').textContent(), "图片未归档");
+  assert.deepEqual(await dom.locator('[data-layout="box"]').first().evaluate(card => {
+    const style = getComputedStyle(card);
+    return [style.padding, style.color, card.querySelector("svg").getBoundingClientRect().width];
+  }), ["12px", "rgb(237, 237, 237)", 20]);
+  const collage = dom.locator(".gen-image-collage");
+  await collage.locator("img").evaluate(img => img.decode());
+  assert.equal(await collage.locator("img").count(), 1);
+  assert.equal(await collage.locator("img").evaluate(img => getComputedStyle(img).objectPosition), "83% 50%");
+  assert.equal(await collage.locator(".inline-image-missing").count(), 2);
+  assert.ok(await collage.evaluate(g => {
+    const boundary = g.getBoundingClientRect();
+    return g.nextElementSibling.getBoundingClientRect().top >= boundary.bottom &&
+      Array.from(g.children).every(x => x.getBoundingClientRect().bottom <= boundary.bottom + 1);
+  }));
+  for (const [colorScheme, expected] of [["dark", "rgb(23, 23, 23)"], ["light", "rgb(245, 246, 248)"]]) {
+    await page.emulateMedia({colorScheme});
+    assert.equal(await page.locator("body").evaluate(b => getComputedStyle(b).backgroundColor), expected);
+    assert.equal(await dom.locator('[data-layout="box"]').first().evaluate(box => getComputedStyle(box).color), "rgb(237, 237, 237)");
+    assert.equal(await dom.locator('[data-layout="title"]').evaluate(title => getComputedStyle(title).color), "rgb(255, 255, 255)");
+  }
+  await page.setViewportSize({width: 580, height: 900});
+  assert.ok(await dom.locator(".gen-image-row").evaluate(row => {
+    const [image, caption] = row.children;
+    const first = image.getBoundingClientRect(), second = caption.getBoundingClientRect();
+    return second.left >= first.right && Math.abs(first.top - second.top) < 2 &&
+      image.querySelector("img").getBoundingClientRect().bottom <= first.bottom + 1;
+  }));
+  assert.equal(await dom.locator('[data-layout="icon"]').count(), 1);
+  assert.equal(await page.locator("article.message").filter({hasText: "Use npm test now"}).locator(".asset").count(), 0);
+  const user = page.locator(".message-user").filter({hasText: "这张示意图怎么画？"});
+  assert.equal(await user.locator(".user-image-thumbnails img").count(), 1);
+  assert.equal(await user.locator(".assets").count(), 0);
+  assert.equal(await user.locator(".content p").evaluate(paragraph => {
+    const text = document.createRange();
+    text.selectNodeContents(paragraph);
+    return text.getClientRects().length;
+  }), 1);
+  const examples = page.locator("article.message").filter({hasText: "Example list"});
+  const exampleRows = examples.locator('[data-layout="row"]');
+  assert.equal(await exampleRows.first().getByAltText("Archived example").count(), 1);
+  assert.equal(await exampleRows.first().locator("strong").textContent(), "1. A verified row");
+  assert.deepEqual(await exampleRows.first().locator("li").allTextContents(), ["First detail", "Second detail"]);
+  assert.equal(await exampleRows.last().locator(".inline-image-missing").count(), 1);
+  assert.deepEqual(await examples.locator(".asset-image-previews img").evaluateAll(imgs => imgs.map(img => img.alt)), ["Standalone image"]);
+  assert.deepEqual((await examples.locator(".asset .asset-name").allTextContents()).sort(), ["Unrelated reference", "notes.txt"]);
+  assert.ok(await user.evaluate(article => article.querySelector(".user-image-thumbnails").getBoundingClientRect().bottom <= article.querySelector(".content").getBoundingClientRect().top));
+  await user.locator(".user-image-thumbnails button").click();
+  assert.equal(await page.locator("#image-viewer").evaluate(d => d.open), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#image-viewer").evaluate(d => d.open), false);
+  await page.setViewportSize({width: 1280, height: 900});
+  const longUser = page.locator(".message-user").filter({hasText: "请把这条比较长的消息"});
+  assert.ok(await longUser.evaluate(article => {
+    const ratio = article.offsetWidth / article.parentElement.clientWidth;
+    return ratio >= 0.5 && ratio <= 0.71;
+  }));
+  assert.equal(await markdown.locator('ol[data-layout="list"] > li > p > strong').textContent(), "Structured step");
+  assert.equal(await markdown.locator('ol[data-layout="list"] pre').count(), 0);
+  await page.locator("#search-input").fill("定位词");
+  const hits = page.locator(".search-hit");
+  await hits.nth(1).waitFor();
+  assert.equal(await hits.count(), 2);
+  assert.equal(await hits.nth(1).locator("mark").textContent(), "定位词");
+  assert.match(await hits.nth(1).textContent(), /第二处.*在消息后面/);
+  await hits.nth(1).click();
+  await page.waitForFunction(() => CSS.highlights?.has("archive-search-hit"));
+  assert.deepEqual(await page.evaluate(() => {
+    const [range] = CSS.highlights.get("archive-search-hit");
+    const rect = range.getBoundingClientRect();
+    const main = document.querySelector("#main");
+    const panel = main.getBoundingClientRect();
+    return {
+      match: range.toString(),
+      paragraph: range.startContainer.parentElement.closest("p").textContent,
+      visible: rect.top >= panel.top && rect.bottom <= panel.bottom,
+      scrolled: main.scrollTop > 0,
+    };
+  }), {match:"定位词", paragraph:"第二处定位词在消息后面。", visible:true, scrolled:true});
+  assert.deepEqual(errors, []);
+  assert.deepEqual(external, []);
+});

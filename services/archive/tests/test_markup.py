@@ -1,0 +1,326 @@
+"""Tests for the provider-markup structure derivation."""
+
+from __future__ import annotations
+
+import unittest
+
+from cca.render.markup import derive_structure, visible_text
+
+SINGLE_CHOICE = """给阳台花箱挑选一种香草。
+
+{@body const [v,setV] = DIL.useState("薄荷喜欢午后的阴凉")}
+<box border radius="lg" padding={3} gap={3}>
+  **你想为花箱选择哪一种香草？**
+  <radio-group direction="col" value={v} onChange={setV}>
+    <radio value="薄荷喜欢午后的阴凉">薄荷喜欢午后的阴凉</radio>
+    <radio value="迷迭香喜欢充足的阳光">迷迭香喜欢充足的阳光</radio>
+  </radio-group>
+  <button block onClick={()=>GenUI.issueNewTurn("花箱里准备种："+v+"。")}>提交</button>
+</box>
+
+把选中的香草写进种植记录。
+"""
+
+CHECKBOX_LOOP = """{@body const [features,setFeatures] = DIL.useState([])}
+{@body const opts = ["周末浇水","定期修剪","记录日照"]}
+<box border radius="xl" padding={3} gap={3}>
+  <text weight="medium">选择需要记录的养护项目（可多选）</text>
+  {#each opts as opt}
+    <checkbox checked={features.includes(opt)}>
+      <text size="sm">{opt}</text>
+    </checkbox>
+  {/each}
+  <button block onClick={()=>GenUI.issueNewTurn("养护记录："+features.join("、"))}>生成养护清单 <icon name="arrow-right" inline/></button>
+</box>
+"""
+
+SVG_WITH_EACH = """因此，可以按日照把花箱分成三格：
+
+<svg viewBox="0 0 340 266" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <rect x="76" y="8" width="188" height="36" rx="10" fill="#64748b" fillOpacity=".14" stroke="#94a3b8"/>
+  <text x="170" y="30" fontSize="13" textAnchor="middle" fill="currentColor">阳台种植计划</text>
+  {#each [{x:6,t:"香草",s:"阳台花箱",c:"#0d9488"},{x:122,t:"番茄",s:"窗边盆栽",c:"#6478db"},{x:238,t:"豌豆",s:"门边藤架",c:"#94a3b8"}] as a}
+    <rect x={a.x} y="193" width="96" height="46" rx="9" fill={a.c} fillOpacity=".12" stroke={a.c}/>
+    <text x={a.x+48} y="211" textAnchor="middle" fill="currentColor" fontWeight="600" fontSize="11">{a.t}</text>
+    <text x={a.x+48} y="227" textAnchor="middle" fill="currentColor" fontSize="10">{a.s}</text>
+  {/each}
+</svg>
+
+例如，可以把喜光的番茄放在窗边。
+"""
+
+SVG_WITH_EACH_UNKNOWN = """<svg viewBox="0 0 340 100" xmlns="http://www.w3.org/2000/svg">
+  <text x="170" y="30" textAnchor="middle">阳台种植计划</text>
+  {#each [{id:1}] as b}
+    <text x="170" y="60">{b.label}</text>
+  {/each}
+</svg>
+"""
+
+TEXT_AND_SELECT = """<box border radius="xl" padding={3} gap={3}>
+  <form gap={3} onSubmit={()=>GenUI.issueNewTurn("提交")}>
+    <box gap={1}>
+      <label>种植备注（可选）</label>
+      <textarea rows={3} placeholder="例如：每周转动一次花盆"/>
+    </box>
+    <box gap={1}>
+      <label>盆栽位置</label>
+      <select block value={scan} options={[{label:"A · 窗边", value:"A"}]}/>
+    </box>
+    <button block submit>保存养护计划</button>
+  </form>
+</box>
+"""
+
+SLIDER = """<box gap={1}>
+  <label>每周浇水次数</label>
+  <slider min={0} max={3} step={1} value={2}/>
+</box>
+"""
+
+SVG_WITH_PROSE = """因此，可以按日照把花箱分成三格：
+
+<svg viewBox="0 0 340 266"><rect x="1" y="2" width="3" height="4"/></svg>
+
+例如，可以把喜光的番茄放在窗边。
+"""
+
+
+class DeriveStructureTests(unittest.TestCase):
+    def test_authored_references_keep_code_literal_and_reject_unsafe_urls(self) -> None:
+        structure = derive_structure(
+            'Example `<Link url="https://example.invalid/" />`\n\n'
+            '<Link url="javascript:alert(1)" title="Plain label" />\n'
+            '<Cite ref="turn123view1" />',
+            {"turn123view1": {"url": "https://user@example.invalid/", "title": "Unsafe"}},
+        )
+        prose = structure[0]["text"]
+        self.assertIn('`<Link url="https://example.invalid/" />`', prose)
+        self.assertIn("Plain label", prose)
+        self.assertIn("引用 1 条，来源未归档", prose)
+        self.assertNotIn("javascript:", prose)
+        self.assertNotIn("Unsafe", prose)
+
+    def test_layout_button_does_not_preview_partial_dynamic_submit_text(self) -> None:
+        blocks = derive_structure(
+            '<box><label>Mode</label><radio-group value="a"><radio value="a">A</radio>'
+            '</radio-group><button onClick={()=>GenUI.issueNewTurn("Prefix " + other())}>'
+            'Apply</button></box>'
+        )
+        button = blocks[0]["children"][-1]
+        self.assertEqual("button", button["component"])
+        self.assertEqual([], button["options"]["prompt"])
+
+    def test_keeps_markdown_code_and_hard_breaks(self) -> None:
+        text = "First  \nsecond `<box>`\n\n   ~~~html\n<box>literal</box>  \n   ~~~"
+        self.assertEqual([{"kind": "markdown", "text": text}], derive_structure(text))
+
+    def test_static_layout_writing_block_and_literal_color_loop(self) -> None:
+        text = """Before
+
+<WritingBlock id="example">**Draft only**</WritingBlock>
+
+<box border padding={2}>
+  <grid columns={2}>
+    {#each [{c:"#EAF3FF",n:"Blue"},{c:"#F1EDFF",n:"Purple"}] as item}
+      <grid-item>
+        <box background={item.c} height="56px"/>
+        <caption>{item.n}</caption>
+      </grid-item>
+    {/each}
+  </grid>
+  <row align=start>
+    <AsyncImage query="example" aspectRatio="4:3"/>
+    <box>**Example row**</box>
+  </row>
+</box>
+
+After"""
+        before, writing, layout, after = derive_structure(text)
+        self.assertEqual(["markdown", "writing", "layout", "markdown"],
+                         [item["kind"] for item in (before, writing, layout, after)])
+        self.assertEqual("**Draft only**", writing["children"][0]["text"])
+        self.assertTrue(layout["options"]["border"])
+        grid, row = layout["children"]
+        self.assertEqual("2", grid["options"]["columns"])
+        self.assertEqual(["#EAF3FF", "#F1EDFF"],
+                         [item["children"][0]["options"]["background"] for item in grid["children"]])
+        self.assertEqual("Purple", grid["children"][1]["children"][1]["children"][0]["text"])
+        self.assertEqual("asyncimage", row["children"][0]["component"])
+
+    def test_numbered_component_list_preserves_markdown_and_subsequent_prose(self) -> None:
+        blocks = derive_structure(
+            'Before\n\n<list marker="number" gap={2}>\n'
+            '  <list-item>\n    **First**\n\n    First description.\n'
+            '    <text color="secondary">Extra note.</text>\n  </list-item>\n'
+            '  <list-item>\n    **Second**\n\n    Second description.\n  </list-item>\n'
+            '</list>\n\nAfter'
+        )
+        before, steps, after = blocks
+        self.assertEqual("Before", before["text"])
+        self.assertEqual("After", after["text"])
+        self.assertEqual(("list", "number"), (steps["component"], steps["options"]["marker"]))
+        self.assertEqual(["list-item", "list-item"], [block["component"] for block in steps["children"]])
+        first = steps["children"][0]["children"]
+        self.assertEqual("**First**\n\nFirst description.", first[0]["text"])
+        self.assertEqual("Extra note.", first[1]["children"][0]["text"])
+
+    def test_each_layout_expands_indexed_literal_rows(self) -> None:
+        block, = derive_structure(
+            '<box>{#each [["01","Title","x < y"], ["02","Second","A & B"]] as item}'
+            '<row key={item[0]}><text>{item[0]}</text><text>{item[1]}</text>'
+            '<caption>{item[2]}</caption></row>{/each}</box>'
+        )
+        first, second = block["children"]
+        self.assertEqual(["row", "row"], [first["component"], second["component"]])
+        self.assertEqual(
+            ["01", "Title", "x &lt; y"], [part["children"][0]["text"] for part in first["children"]]
+        )
+        self.assertEqual("A &amp; B", second["children"][2]["children"][0]["text"])
+
+    def test_nested_svg_keeps_outer_surface_and_column(self) -> None:
+        layout, = derive_structure(
+            '<box background="surface-secondary"><row><col width="24%">Nav</col>'
+            '<box background="surface"><svg viewBox="0 0 20 10"><path d="M0 0 L20 10"/></svg>'
+            '</box></row></box>'
+        )
+        self.assertEqual("surface-secondary", layout["options"]["background"])
+        nav, panel = layout["children"][0]["children"]
+        self.assertEqual("column", nav["component"])
+        self.assertEqual("svg", panel["children"][0]["kind"])
+
+    def test_single_choice_keeps_question_default_and_submit(self) -> None:
+        blocks = derive_structure(SINGLE_CHOICE)
+        self.assertEqual([block["kind"] for block in blocks], ["markdown", "layout", "markdown"])
+        form = blocks[1]
+        self.assertTrue(form["options"]["localForm"])
+        heading, control, button = form["children"]
+        self.assertIn("花箱", heading["text"])
+        self.assertEqual(control["component"], "radio-group")
+        self.assertEqual(control["options"]["selected"], "薄荷喜欢午后的阴凉")
+        self.assertEqual(
+            [option["options"]["value"] for option in control["children"]],
+            ["薄荷喜欢午后的阴凉", "迷迭香喜欢充足的阳光"],
+        )
+        self.assertEqual(button["options"]["prompt"], [
+            "花箱里准备种：",
+            {"binding": "v", "default": "薄荷喜欢午后的阴凉"},
+            "。",
+        ])
+        self.assertNotIn("<radio", blocks[0]["text"])
+
+    def test_indexed_recall_inputs_and_multiline_prompt_share_form(self) -> None:
+        text = r'''{@body const words = ["first","second"]}
+{@body const [answers,setAnswers] = DIL.useState(Array(2).fill(""))}
+<box border>
+  {#each words as word,i}
+    <box>**{i+1}. {word}**
+      <input value={answers[i]} placeholder="Answer" onChange={v=>setAnswers(old=>old.map((x,j)=>j===i?v:x))}/>
+    </box>
+  {/each}
+  <button block onClick={()=>GenUI.issueNewTurn("Review:\n"+words.map((w,i)=>`${i+1}. ${w}: ${answers[i]||"Pass"}`).join("\n"))}>Review</button>
+</box>'''
+        form, = derive_structure(text)
+        first, second, button = form["children"]
+        self.assertTrue(form["options"]["localForm"])
+        self.assertIn("**1. first**", first["children"][0]["text"])
+        self.assertEqual(second["children"][1]["options"]["binding"], "answers[1]")
+        self.assertEqual(button["options"]["prompt"], [
+            "Review:\n", "1. first: ", {"binding": "answers[0]", "empty": "Pass"},
+            "\n", "2. second: ", {"binding": "answers[1]", "empty": "Pass"},
+        ])
+
+    def test_checkbox_loop_uses_literal_array(self) -> None:
+        blocks = derive_structure(CHECKBOX_LOOP)
+        widget = [block for block in blocks if block["kind"] == "widget"][0]
+        control = widget["controls"][0]
+        self.assertEqual(control["type"], "checkbox-group")
+        self.assertEqual(
+            [option["label"] for option in control["options"]],
+            ["周末浇水", "定期修剪", "记录日照"],
+        )
+        self.assertEqual(widget["submit"], "生成养护清单")
+
+    def test_text_and_select_controls(self) -> None:
+        blocks = derive_structure(TEXT_AND_SELECT)
+        widget = [block for block in blocks if block["kind"] == "widget"][0]
+        types = [control["type"] for control in widget["controls"]]
+        self.assertEqual(types, ["text", "select"])
+        text = widget["controls"][0]
+        self.assertEqual(text["label"], "种植备注（可选）")
+        self.assertIn("转动一次花盆", text["placeholder"])
+        select = widget["controls"][1]
+        self.assertEqual(select["label"], "盆栽位置")
+        self.assertEqual(select["options"], [{"label": "A · 窗边", "value": "A"}])
+
+    def test_slider_control(self) -> None:
+        blocks = derive_structure(SLIDER)
+        widget = [block for block in blocks if block["kind"] == "widget"][0]
+        control = widget["controls"][0]
+        self.assertEqual(control["type"], "slider")
+        self.assertEqual(control["label"], "每周浇水次数")
+        self.assertEqual((control["min"], control["max"], control["step"]), (0, 3, 1))
+        self.assertEqual(control["default"], "2")
+
+    def test_svg_block_survives_around_prose(self) -> None:
+        blocks = derive_structure(SVG_WITH_PROSE)
+        kinds = [block["kind"] for block in blocks]
+        self.assertEqual(kinds, ["markdown", "svg", "markdown"])
+        self.assertTrue(blocks[1]["markup"].startswith("<svg"))
+        self.assertIn("因此", blocks[0]["text"])
+        self.assertIn("例如", blocks[2]["text"])
+        self.assertNotIn("<svg", blocks[2]["text"])
+
+    def test_each_loop_is_expanded_into_one_copy_per_item(self) -> None:
+        blocks = derive_structure(SVG_WITH_EACH)
+        markup = [block for block in blocks if block["kind"] == "svg"][0]["markup"]
+        self.assertEqual(markup.count("<rect"), 4)
+        self.assertEqual(markup.count("<text"), 7)
+        self.assertIn('x="6"', markup)
+        self.assertIn('x="122"', markup)
+        self.assertIn('fill="#94a3b8"', markup)
+        self.assertIn("香草", markup)
+        self.assertIn("阳台花箱", markup)
+        self.assertIn("豌豆", markup)
+        self.assertIn("门边藤架", markup)
+        self.assertNotIn("{#each", markup)
+        self.assertNotIn("{a.", markup)
+
+    def test_unresolvable_placeholder_is_dropped_instead_of_guessed(self) -> None:
+        blocks = derive_structure(SVG_WITH_EACH_UNKNOWN)
+        markup = [block for block in blocks if block["kind"] == "svg"][0]["markup"]
+        self.assertNotIn("{b.label}", markup)
+        self.assertIn("阳台种植计划", markup)
+
+
+class VisibleTextTests(unittest.TestCase):
+    """Provider authoring markup and its rendered DOM echo compare equal."""
+
+    def test_provider_markup_and_rendered_echo_reduce_to_the_same_text(self) -> None:
+        provider = (
+            "## 结论\n\n"
+            "我们使用**本地归档**保存完整对话内容。\n\n"
+            "```yaml\nproxies: 1\n```\n"
+            '<Cite refs={["turn-1"]}/>'
+            "\n"
+            '参考来源 <Entity category="software" value="Example Garden Handbook"/> 已验证。\n'
+            '<box border radius="lg" padding={3} gap={3}>\n'
+            '<button block onClick={()=>GenUI.issueNewTurn("继续")}>继续设计</button>\n'
+            "</box>\n"
+            '<svg viewBox="0 0 10 10"><rect x="1" y="2" width="3" height="4"/></svg>'
+        )
+        rendered = (
+            "结论\n\n"
+            "我们使用本地归档保存完整对话内容。\n\n"
+            "参考来源 Example Garden Handbook 已验证。"
+        )
+        self.assertEqual(visible_text(provider), visible_text(rendered))
+
+    def test_differing_visible_text_is_detected(self) -> None:
+        provider = "## 结论\n\n旧版本答案的正文内容与网页捕获的文本并不相同。"
+        rendered = "## 结论\n\n新版本答案的正文内容与网页捕获的文本并不相同。"
+        self.assertNotEqual(visible_text(provider), visible_text(rendered))
+
+
+if __name__ == "__main__":
+    unittest.main()

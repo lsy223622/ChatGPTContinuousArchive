@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "extension_version": "0.1.0-synthetic",
+  "synthetic": true,
+  "fixture": "malformed-envelope",
+  "note": "SYNTHETIC fixture. This file is valid JSON but deliberately NOT a valid M1 event batch/envelope. Items exercise wrong schema_version types, bad event_id characters, missing required fields, wrong-typed payloads and a non-array events field. Expected behavior: per-item 'invalid' results (or a well-formed top-level 400 for the batch-level problems), never a crash and never silent loss. No real data.",
+  "events": [
+    {
+      "schema_version": 1,
+      "event_id": "bad event id with spaces!!",
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "message_observed",
+      "observed_at": "2026-10-20T00:00:20.000Z",
+      "conversation_ref": "conv-synthetic-1",
+      "message_ref": "synthetic-m1",
+      "payload": {
+        "message_key": "synthetic-m1",
+        "role": "user",
+        "text": "Synthetic event whose event_id has invalid characters.",
+        "content_kind": "text",
+        "stream_state": "settled",
+        "parent_key": null,
+        "sequence": 1,
+        "completeness": "visible_dom_only"
+      }
+    },
+    {
+      "schema_version": "one",
+      "event_id": "synthetic-ev-malformed-0002",
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "message_observed",
+      "observed_at": "not-a-timestamp",
+      "conversation_ref": "conv-synthetic-1",
+      "message_ref": "synthetic-m2",
+      "payload": {
+        "message_key": "synthetic-m2",
+        "role": "assistant",
+        "text": "Synthetic event with wrong schema_version and unparsable observed_at.",
+        "content_kind": "text",
+        "stream_state": "settled",
+        "parent_key": "synthetic-m1",
+        "sequence": 1,
+        "completeness": "visible_dom_only"
+      }
+    },
+    {
+      "schema_version": 1,
+      "event_id": "synthetic-ev-malformed-0003",
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "message_observed",
+      "observed_at": "2026-10-20T00:00:22.000Z",
+      "conversation_ref": "conv-synthetic-1",
+      "message_ref": "synthetic-m3",
+      "payload": "this payload should be an object but is a string"
+    },
+    {
+      "schema_version": 1,
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "message_observed",
+      "observed_at": "2026-10-20T00:00:23.000Z",
+      "conversation_ref": "conv-synthetic-1",
+      "payload": {
+        "text": "Synthetic event missing event_id and message_ref entirely."
+      }
+    }
+  ]
+}

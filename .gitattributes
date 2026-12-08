@@ -1,0 +1,7 @@
+# Keep the byte-oriented document manifest valid across checkout settings.
+*.md -text whitespace=-blank-at-eol,cr-at-eol
+.gitignore -text
+/third_party/*-LICENSE -text
+/LICENSE -text
+/.gitattributes -text
+/tests/fixtures/showcase.json -text

@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "extension_version": "0.1.0-synthetic",
+  "synthetic": true,
+  "fixture": "unknown-event-type",
+  "note": "SYNTHETIC fixture. One valid M1 envelope with an event_type this milestone does not know, plus one known event so partial-batch behavior is observable. Expected: raw is persisted and warnings ['unknown_event_type'] are returned; no silent drop. No real data.",
+  "events": [
+    {
+      "schema_version": 1,
+      "event_id": "synthetic-ev-unknown-type-0001",
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "future_synthetic_rich_event",
+      "observed_at": "2026-10-20T00:00:10.000Z",
+      "conversation_ref": "conv-synthetic-1",
+      "message_ref": null,
+      "source_revision": null,
+      "payload": {
+        "completeness": "visible_dom_only",
+        "future_field": {
+          "kind": "synthetic-unknown-event",
+          "value": 7
+        }
+      },
+      "provenance": {
+        "page_path": "/c/conv-synthetic-1",
+        "capture_method": "dom",
+        "adapter_id": "synthetic_dom_v1",
+        "extractor_version": "0.1.0",
+        "selector_confidence": 0.5,
+        "tab_session_id": "tab-synthetic-1",
+        "page_visible": true,
+        "observed_client_at": "2026-10-20T00:00:10.000Z"
+      }
+    },
+    {
+      "schema_version": 1,
+      "event_id": "synthetic-ev-unknown-type-0002",
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "event_type": "message_observed",
+      "observed_at": "2026-10-20T00:00:11.000Z",
+      "conversation_ref": "conv-synthetic-1",
+      "message_ref": "synthetic-m1",
+      "source_revision": null,
+      "payload": {
+        "message_key": "synthetic-m1",
+        "role": "user",
+        "text": "Synthetic message accompanying an unknown event type.",
+        "content_kind": "text",
+        "stream_state": "settled",
+        "parent_key": null,
+        "sequence": 1,
+        "completeness": "visible_dom_only",
+        "warnings": []
+      },
+      "provenance": {
+        "page_path": "/c/conv-synthetic-1",
+        "capture_method": "dom",
+        "adapter_id": "synthetic_dom_v1",
+        "extractor_version": "0.1.0",
+        "selector_confidence": 0.9,
+        "tab_session_id": "tab-synthetic-1",
+        "page_visible": true,
+        "observed_client_at": "2026-10-20T00:00:11.000Z"
+      }
+    }
+  ]
+}

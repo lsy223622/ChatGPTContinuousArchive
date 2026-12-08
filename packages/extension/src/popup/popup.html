@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ChatGPT Continuous Archive</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f8;
+        --surface: #ffffff;
+        --text: #1f2328;
+        --muted: #656d76;
+        --line: #e5e7eb;
+        --accent: #1f6f4a;
+        --accent-strong: #155c3b;
+        --ok: #1f8a5b;
+        --warn: #a15c00;
+        --danger: #b42318;
+        --focus: #2563eb;
+        --track: #eceef1;
+        --radius: 14px;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: 13px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #17191c;
+          --surface: #202327;
+          --text: #e8eaed;
+          --muted: #a0a7b0;
+          --line: #33383e;
+          --accent: #56b98a;
+          --accent-strong: #76cda3;
+          --ok: #56b98a;
+          --warn: #e0a84a;
+          --danger: #f28b82;
+          --focus: #8ab4f8;
+          --track: #30353b;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        width: 400px;
+        max-width: 100%;
+        min-height: 340px;
+        background: var(--bg);
+        color: var(--text);
+      }
+      body, button, input { font: inherit; }
+      button {
+        border: 0;
+        border-radius: 9px;
+        color: var(--text);
+        background: transparent;
+        cursor: pointer;
+        min-height: 34px;
+        padding: 6px 10px;
+      }
+      button:focus-visible, input:focus-visible, summary:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+      button:disabled { cursor: default; opacity: 0.52; }
+      h1, h2, h3, p { margin: 0; }
+      h1 { font-size: 16px; line-height: 1.25; letter-spacing: -0.01em; }
+      h2 { font-size: 13px; font-weight: 650; letter-spacing: 0.01em; }
+      h3 { font-size: 12px; font-weight: 650; color: var(--muted); margin-bottom: 8px; }
+      small, .meta, .section-sub, .hint { color: var(--muted); }
+      .meta, .section-sub { font-size: 11.5px; line-height: 1.45; }
+      main { padding: 14px 14px 12px; }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+      .logo {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: var(--accent);
+        color: var(--surface);
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: 0.06em;
+      }
+      .icon-button {
+        color: var(--muted);
+        font-size: 12px;
+        min-width: 34px;
+        padding: 6px 8px;
+      }
+      .icon-button:hover { background: var(--track); color: var(--text); }
+      .hero {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 12px;
+        margin-bottom: 10px;
+      }
+      .status-row { display: flex; gap: 9px; align-items: flex-start; }
+      .dot {
+        flex: 0 0 auto;
+        width: 8px;
+        height: 8px;
+        margin-top: 5px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+      .dot.ok { background: var(--ok); }
+      .dot.warn { background: var(--warn); }
+      .dot.danger { background: var(--danger); }
+      .dot.busy {
+        background: var(--accent);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+      }
+      .activity {
+        display: grid;
+        gap: 8px;
+        margin-top: 12px;
+        padding-top: 11px;
+        border-top: 1px solid var(--line);
+      }
+      .activity[hidden] { display: none; }
+      .activity-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      #activity-title { font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+      #activity-detail { overflow-wrap: anywhere; }
+      #activity-stop { border: 1px solid var(--line); min-height: 28px; }
+      #activity-progress { width: 100%; height: 7px; accent-color: var(--accent); }
+      .task-totals {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      .task-totals > div { min-width: 0; padding: 0 8px; }
+      .task-totals > div:first-child { padding-left: 0; }
+      .task-totals > div + div { border-left: 1px solid var(--line); }
+      .task-totals strong { display: block; font-size: 21px; font-variant-numeric: tabular-nums; }
+      .task-totals span { color: var(--muted); font-size: 11px; }
+      #summary-title { font-size: 14px; font-weight: 650; line-height: 1.35; }
+      #summary-detail { color: var(--muted); font-size: 11.5px; line-height: 1.4; margin-top: 2px; }
+      #risk-banner, #error-area {
+        margin-top: 9px;
+        border-radius: 9px;
+        padding: 8px 9px;
+        font-size: 11.5px;
+        line-height: 1.45;
+      }
+      #risk-banner {
+        border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+        background: color-mix(in srgb, var(--warn) 9%, var(--surface));
+      }
+      #risk-banner[data-tone="danger"] {
+        border-color: color-mix(in srgb, var(--danger) 50%, var(--line));
+        background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+      }
+      #error-area, #advanced-error {
+        border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+        color: var(--danger);
+      }
+      .section {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 11px 12px;
+        margin-bottom: 10px;
+      }
+      .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .section-head p { margin-top: 3px; }
+      .head-actions { display: flex; align-items: center; gap: 6px; }
+      .menu-wrap { position: relative; }
+      #history-manual {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        font-size: 11.5px;
+        min-width: 0;
+        padding: 6px 8px;
+      }
+      #history-manual::after {
+        content: "";
+        width: 0;
+        height: 0;
+        border-left: 3.5px solid transparent;
+        border-right: 3.5px solid transparent;
+        border-top: 4px solid var(--muted);
+      }
+      #history-manual:hover:not(:disabled),
+      #history-manual[aria-expanded="true"] { background: var(--track); }
+      .menu {
+        position: absolute;
+        top: calc(100% + 5px);
+        right: 0;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 190px;
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--surface);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+      }
+      .menu[hidden] { display: none; }
+      .menu button {
+        text-align: left;
+        font-size: 11.5px;
+        min-height: 30px;
+        padding: 5px 8px;
+        white-space: nowrap;
+      }
+      .menu button:hover:not(:disabled) { background: var(--track); }
+      .section + .section { margin-top: 0; }
+      .switch { position: relative; display: inline-block; width: 40px; height: 23px; flex: 0 0 auto; }
+      .switch input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+        z-index: 2;
+      }
+      .slider {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        background: var(--track);
+        transition: background 120ms ease;
+      }
+      .slider::before {
+        content: "";
+        position: absolute;
+        width: 17px;
+        height: 17px;
+        left: 3px;
+        top: 3px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(0,0,0,.14);
+        transition: transform 120ms ease;
+      }
+      .switch input:checked + .slider { background: var(--accent); }
+      .switch input:checked + .slider::before { transform: translateX(17px); }
+      .switch input:focus-visible + .slider { outline: 2px solid var(--focus); outline-offset: 2px; }
+      @media (prefers-reduced-motion: reduce) {
+        .slider, .slider::before { transition: none; }
+      }
+      .primary {
+        background: var(--accent);
+        color: #fff;
+        font-weight: 600;
+        min-width: 72px;
+      }
+      @media (prefers-color-scheme: dark) { .primary { color: #102018; } }
+      .primary:hover:not(:disabled) { background: var(--accent-strong); }
+      .progress {
+        height: 6px;
+        border-radius: 999px;
+        background: var(--track);
+        overflow: hidden;
+        margin: 10px 0 6px;
+      }
+      .progress-fill { width: 0%; height: 100%; background: var(--accent); transition: width 160ms ease; }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 9px;
+        border-top: 1px solid var(--line);
+      }
+      .stat { display: flex; flex-direction: column; gap: 1px; }
+      .stat strong { font-size: 16px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+      .stat span { font-size: 10.5px; color: var(--muted); }
+      #history-next { margin-top: 8px; }
+      #history-sync-result { margin-top: 6px; }
+      .retry-list { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+      .retry-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        padding: 4px 6px;
+      }
+      .retry-item span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .retry-item button {
+        flex: none;
+        min-height: 26px;
+        padding: 3px 8px;
+        border: 1px solid var(--line);
+        background: var(--bg);
+        font-size: 11px;
+      }
+      .retry-item button:hover:not(:disabled) { background: var(--track); }
+      #attachment-issues summary { cursor: pointer; font-weight: 650; }
+      #attachment-issue-list { padding-inline-start: 17px; margin: 8px 0 0; overflow-wrap: anywhere; }
+      #attachment-issue-list li + li { margin-top: 6px; }
+      .rate {
+        margin-top: 8px;
+        border-left: 3px solid var(--warn);
+        padding-left: 8px;
+        color: var(--warn);
+        font-size: 11.5px;
+      }
+      .link { color: var(--muted); padding: 4px 0; min-height: 30px; font-size: 11.5px; }
+      .link:hover { color: var(--text); }
+      #advanced-panel[hidden], #home-panel[hidden] { display: none; }
+      .advanced-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+      .advanced-section {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 11px 12px;
+        margin-bottom: 10px;
+      }
+      form { display: grid; gap: 6px; }
+      label { font-size: 11.5px; color: var(--muted); }
+      input[type="url"], input[type="text"] {
+        width: 100%;
+        padding: 7px 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .row button {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        font-size: 11.5px;
+      }
+      .row button:hover:not(:disabled) { background: var(--track); }
+      dl { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 10px; margin: 0; }
+      dt { color: var(--muted); font-size: 11.5px; }
+      dd { margin: 0; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .hint { font-size: 11px; line-height: 1.45; margin-top: 8px; }
+      #privacy-note { color: var(--muted); font-size: 10.5px; line-height: 1.4; margin-top: 8px; }
+      @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section id="home-panel">
+        <header class="topbar">
+          <div class="brand">
+            <span class="logo" aria-hidden="true">CCA</span>
+            <div>
+              <h1>ChatGPT Archive</h1>
+            </div>
+          </div>
+          <button id="settings-toggle" class="icon-button" type="button" aria-label="Open settings">Settings</button>
+        </header>
+
+        <section class="hero" aria-live="polite">
+          <div class="status-row">
+            <span id="status-dot" class="dot"></span>
+            <div>
+              <p id="summary-title">Checking status…</p>
+              <p id="summary-detail">Reading local archive state</p>
+            </div>
+          </div>
+          <div id="risk-banner" role="alert" hidden></div>
+          <div id="error-area" role="alert" hidden></div>
+          <div id="activity" class="activity" hidden>
+            <div class="activity-head">
+              <p id="activity-title" role="status"></p>
+              <button id="activity-stop" type="button" hidden>Stop</button>
+            </div>
+            <p id="activity-detail" class="meta"></p>
+            <progress id="activity-progress" max="100" aria-label="Thread scroll progress" hidden></progress>
+            <p id="activity-counts" class="meta" hidden></p>
+          </div>
+          <div class="task-totals" role="group" aria-label="Pending tasks">
+            <div><strong id="task-conversations">–</strong><span>Queued chats</span></div>
+            <div><strong id="task-attachments">–</strong><span>Queued attachments</span></div>
+            <div><strong id="task-events">–</strong><span>Events to save</span></div>
+          </div>
+        </section>
+
+        <section class="section" aria-labelledby="capture-heading">
+          <div class="section-head">
+            <div>
+              <h2 id="capture-heading">Live capture</h2>
+            </div>
+            <label class="switch" aria-label="Live page capture">
+              <input id="capture-toggle" type="checkbox" />
+              <span class="slider" aria-hidden="true"></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="section" aria-labelledby="history-heading">
+          <div class="section-head">
+            <h2 id="history-heading">History sync</h2>
+            <div class="head-actions">
+              <div class="menu-wrap">
+                <button id="history-manual" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="history-manual-menu">Manual</button>
+                <div id="history-manual-menu" class="menu" role="menu" aria-label="Manual history actions" hidden>
+                  <button id="history-full-scan" type="button" role="menuitem">Full scan</button>
+                  <button id="history-full-capture" type="button" role="menuitem" disabled>Capture full thread</button>
+                </div>
+              </div>
+              <button id="history-action" class="primary" type="button">Loading…</button>
+            </div>
+          </div>
+          <p id="history-state" class="section-sub">Checking history sync…</p>
+          <div class="progress" aria-hidden="true"><div id="history-progress-bar" class="progress-fill"></div></div>
+          <div class="stats">
+            <div class="stat"><strong id="history-done">0</strong><span>processed</span></div>
+            <div class="stat"><strong id="history-waiting">0</strong><span>waiting</span></div>
+            <div class="stat"><strong id="history-discovered-main">0</strong><span>discovered</span></div>
+          </div>
+          <p id="history-sync-result" class="meta" hidden></p>
+          <div id="history-retry-list" class="retry-list" aria-label="Failed conversations" hidden></div>
+          <p id="history-next" class="meta" hidden></p>
+          <p id="history-rate" class="rate" role="alert" hidden></p>
+        </section>
+      </section>
+
+      <section id="advanced-panel" hidden>
+        <header class="advanced-head">
+          <h1>Details &amp; settings</h1>
+          <button id="settings-close" class="link" type="button">Back</button>
+        </header>
+        <div id="advanced-error" class="inline-error" role="alert" hidden></div>
+
+        <section class="advanced-section" aria-labelledby="connection-heading">
+          <h3 id="connection-heading">Connection &amp; pairing</h3>
+          <p id="status-line" class="meta">Loading status…</p>
+          <form id="pairing-form" autocomplete="off">
+            <label for="server-url">Archive URL (loopback only)</label>
+            <input id="server-url" name="server_url" type="url" inputmode="url" spellcheck="false" placeholder="http://127.0.0.1:8765" />
+            <label for="pairing-code">One-time pairing code</label>
+            <input id="pairing-code" name="pairing_code" type="text" spellcheck="false" placeholder="ABCD-EFGH" />
+            <div class="row"><button id="pair-button" type="submit">Pair local archive</button></div>
+          </form>
+          <dl style="margin-top:10px">
+            <dt>Authentication</dt><dd id="auth-state">unpaired</dd>
+            <dt>Last durable write</dt><dd id="last-durable">never</dd>
+            <dt>Last flush</dt><dd id="last-flush">never</dd>
+          </dl>
+          <div class="hint">The token is kept in extension storage only. It is never displayed, exported, or placed in a page message after ingestion.</div>
+        </section>
+
+        <section class="advanced-section" aria-labelledby="outbox-heading">
+          <h3 id="outbox-heading">Delivery &amp; outbox</h3>
+          <dl>
+            <dt>Pending events</dt><dd id="metric-pending">0</dd>
+            <dt>Pending bytes</dt><dd id="metric-pending-bytes">0 B</dd>
+            <dt>Pending in page</dt><dd id="metric-content-pending">0</dd>
+            <dt>Quarantined</dt><dd id="metric-rejected">0</dd>
+            <dt>Quarantine bytes</dt><dd id="metric-rejected-bytes">0 B</dd>
+            <dt>Queue use</dt><dd id="queue-usage">0%</dd>
+          </dl>
+          <div class="row">
+            <button id="flush-button" type="button">Send queued events now</button>
+            <button id="export-rejected" type="button">Export rejected</button>
+            <button id="retry-rejected" type="button">Retry rejected</button>
+            <button id="clear-rejected" type="button">Delete rejected</button>
+            <button id="security-retry" type="button" hidden>Retry storage isolation</button>
+          </div>
+          <p class="hint">“Pending” is durably queued locally, not yet acknowledged by the archive. “Quarantined” is NOT archived.</p>
+        </section>
+
+        <section class="advanced-section" aria-labelledby="adapter-heading">
+          <h3 id="adapter-heading">Page adapter</h3>
+          <dl>
+            <dt>Adapter / state</dt><dd id="adapter-state">not reporting</dd>
+            <dt>Messages seen</dt><dd id="adapter-messages">0</dd>
+            <dt>Unsupported UI</dt><dd id="adapter-unsupported">0</dd>
+            <dt>Identity uncertain</dt><dd id="adapter-provisional">0</dd>
+            <dt>Last observation</dt><dd id="adapter-last-observation">never</dd>
+          </dl>
+        </section>
+
+        <section class="advanced-section" aria-labelledby="history-detail-heading">
+          <h3 id="history-detail-heading">History detail</h3>
+          <dl>
+            <dt>Phase</dt><dd id="history-phase">idle</dd>
+            <dt>Automatic worker</dt><dd id="history-auto">paused</dd>
+            <dt>Discovered</dt><dd id="history-discovered">0</dd>
+            <dt>Done / queued</dt><dd id="history-progress">0 / 0</dd>
+            <dt>Session / today</dt><dd id="history-budget">0 / 10 (today 0)</dd>
+            <dt>Last success</dt><dd id="history-last-success">never</dd>
+            <dt>Last error</dt><dd id="history-last-error">none</dd>
+            <dt>429 / backoff</dt><dd id="history-429">none</dd>
+          </dl>
+          <div class="row">
+            <button id="history-start" type="button">Start / resume auto sync</button>
+            <button id="history-stop" type="button">Pause history</button>
+          </div>
+        </section>
+
+        <details id="attachment-issues" class="advanced-section" hidden>
+          <summary id="attachment-issue-summary">Attachment issues</summary>
+          <ul id="attachment-issue-list"></ul>
+        </details>
+
+        <section class="advanced-section" aria-labelledby="diagnostics-heading">
+          <h3 id="diagnostics-heading">Diagnostics</h3>
+          <p class="hint">A local JSON report with adapter state, counts and error codes. Chat text, tokens, cookies and full private URLs are omitted.</p>
+          <div class="row"><button id="export-diagnostics" type="button">Export diagnostic report</button></div>
+          <p id="privacy-note">History uses the same-origin ChatGPT backend API with page credentials held only in extension storage. Live capture records visible DOM observations, not a complete server-side conversation tree.</p>
+        </section>
+      </section>
+    </main>
+    <script src="../popup.js" defer></script>
+  </body>
+</html>

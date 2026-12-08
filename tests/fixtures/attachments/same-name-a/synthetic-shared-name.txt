@@ -1,0 +1,1 @@
+synthetic same-name variant A - different bytes, same basename

@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "extension_version": "0.1.0-synthetic",
+  "synthetic": true,
+  "fixture": "malicious-rich-text",
+  "note": "SYNTHETIC fixture. Visible-DOM text that looks like script tags, event-handler attributes, markdown/javascript injection, encoded entities, unicode/emoji and one very long line. It must be preserved byte-for-byte as raw text and never executed, interpreted as HTML, fetched or rendered as markup. No real data or URLs.",
+  "events": [
+    {
+      "schema_version": 1,
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "conversation_ref": "conv-synthetic-malicious",
+      "source_revision": null,
+      "provenance": {
+        "page_path": "/c/conv-synthetic-malicious",
+        "capture_method": "dom",
+        "adapter_id": "synthetic_dom_v1",
+        "extractor_version": "0.1.0",
+        "selector_confidence": 0.7,
+        "tab_session_id": "tab-synthetic-malicious",
+        "page_visible": true,
+        "observed_client_at": "2026-10-20T00:00:40.000Z"
+      },
+      "event_id": "synthetic-ev-malicious-0001",
+      "event_type": "conversation_observed",
+      "message_ref": null,
+      "observed_at": "2026-10-20T00:00:40.000Z",
+      "payload": {
+        "conversation_key": "conv-synthetic-malicious",
+        "stable": true,
+        "title": "Synthetic malicious rich text conversation",
+        "aliases": [],
+        "completeness": "visible_dom_only",
+        "visible_message_refs": [
+          "synthetic-malicious-m1"
+        ],
+        "disappeared_message_refs": [],
+        "warnings": [
+          "unexpected_rich_text"
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "source": "synthetic_dom",
+      "account_scope": "local-profile-synthetic",
+      "conversation_ref": "conv-synthetic-malicious",
+      "source_revision": null,
+      "provenance": {
+        "page_path": "/c/conv-synthetic-malicious",
+        "capture_method": "dom",
+        "adapter_id": "synthetic_dom_v1",
+        "extractor_version": "0.1.0",
+        "selector_confidence": 0.7,
+        "tab_session_id": "tab-synthetic-malicious",
+        "page_visible": true,
+        "observed_client_at": "2026-10-20T00:00:40.000Z"
+      },
+      "event_id": "synthetic-ev-malicious-0002",
+      "event_type": "message_observed",
+      "message_ref": "synthetic-malicious-m1",
+      "observed_at": "2026-10-20T00:00:41.000Z",
+      "payload": {
+        "message_key": "synthetic-malicious-m1",
+        "role": "assistant",
+        "text": "<script>alert('synthetic-xss')</script> <img src=x onerror=alert('synthetic-onerror')> <svg onload=alert('synthetic-svg')></svg> &lt;script&gt;alert(&quot;synthetic-entity&quot;)&lt;/script&gt; [synthetic markdown link](javascript:alert('synthetic-md')) ![synthetic image](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==) synthetic-code-span **synthetic-bold** \ud83e\uddea \u2728 \ud83d\udd12 \u00fcn\u00efc\u00f8d\u00e9 \u65e5\u672c\u8a9e \u0639\u0631\u0628\u0649 \u2028synthetic-line-separator-after-unicode [LONG-LINE] synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-synthetic-long-line-[END-LONG-LINE]",
+        "content_kind": "markdown",
+        "stream_state": "settled",
+        "parent_key": null,
+        "sequence": 1,
+        "completeness": "visible_dom_only",
+        "warnings": [
+          "unexpected_rich_text",
+          "very_long_line"
+        ]
+      }
+    }
+  ]
+}

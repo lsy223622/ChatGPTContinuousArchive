@@ -1,0 +1,40 @@
+{
+  "targets": {
+    "content": [
+      "shared/protocol.js",
+      "shared/ids.js",
+      "shared/time.js",
+      "adapters/synthetic_dom.js",
+      "adapters/asset_meta.js",
+      "adapters/chatgpt_dom.js",
+      "adapters/registry_common.js",
+      "content/extractor.js",
+      "content/observer.js",
+      "content/index.js"
+    ],
+    "content_live": [
+      "shared/protocol.js",
+      "shared/ids.js",
+      "shared/time.js",
+      "adapters/asset_meta.js",
+      "adapters/chatgpt_dom.js",
+      "adapters/registry_common.js",
+      "content/extractor.js",
+      "content/observer.js",
+      "content/index.js"
+    ],
+    "background": [
+      "shared/protocol.js",
+      "shared/ids.js",
+      "shared/time.js",
+      "background/outbox.js",
+      "background/sender.js",
+      "background/status.js",
+      "background/history_api.js",
+      "background/service-worker.js"
+    ],
+    "page_bridge": ["page_bridge.js"],
+    "popup": ["shared/protocol.js", "shared/time.js", "popup/popup.js"]
+  },
+  "popup_html": "src/popup/popup.html"
+}

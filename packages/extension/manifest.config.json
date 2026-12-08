@@ -1,0 +1,55 @@
+{
+  "name": "ChatGPT Continuous Archive",
+  "version": "0.1.0",
+  "description": "MV3 extension: visible-DOM capture plus authenticated same-origin ChatGPT history sync into a durable local outbox and a waiting 127.0.0.1 archive service.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "alarms", "tabs", "scripting"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://chatgpt.com/*",
+    "https://images.openai.com/*",
+    "https://*.oaiusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "ChatGPT Continuous Archive"
+  },
+  "dev": {
+    "name_suffix": " (dev · synthetic + live)",
+    "content_scripts": [
+      {
+        "matches": ["https://chatgpt.com/*"],
+        "js": ["page_bridge.js"],
+        "run_at": "document_start",
+        "world": "MAIN",
+        "all_frames": false
+      },
+      {
+        "matches": ["http://127.0.0.1/*", "https://chatgpt.com/*"],
+        "js": ["content.js"],
+        "run_at": "document_idle",
+        "all_frames": false
+      }
+    ]
+  },
+  "prod": {
+    "content_scripts": [
+      {
+        "matches": ["https://chatgpt.com/*"],
+        "js": ["page_bridge.js"],
+        "run_at": "document_start",
+        "world": "MAIN",
+        "all_frames": false
+      },
+      {
+        "matches": ["https://chatgpt.com/*"],
+        "js": ["content.js"],
+        "run_at": "document_idle",
+        "all_frames": false
+      }
+    ]
+  }
+}

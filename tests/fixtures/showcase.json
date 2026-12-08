@@ -1,0 +1,40 @@
+[
+  {
+    "key": "showcase-night-sky",
+    "title": "A first night of stargazing",
+    "messages": [
+      {
+        "role": "user",
+        "text": "Plan a one-hour stargazing session for a beginner with binoculars."
+      },
+      {
+        "role": "assistant",
+        "text": "## A simple plan for a clear evening\n\nChoose a spot with an open view of the sky. Bring binoculars, a red flashlight, and a warm layer.\n\n| Time | What to do |\n| --- | --- |\n| First 15 min | Let your eyes adjust and find a bright landmark. |\n| Next 30 min | Scan slowly and sketch a star pattern you recognize. |\n| Last 15 min | Revisit your favorite view and write a short field note. |\n\n**Field note:** Record your time, sky conditions, and one thing to look for next time."
+      }
+    ]
+  },
+  {
+    "key": "showcase-herbs",
+    "title": "A balcony herb garden",
+    "messages": [
+      {"role": "user", "text": "Which three herbs should I try in small pots?"},
+      {"role": "assistant", "text": "Start with chives, parsley, and thyme. Give each its own pot with drainage and check how much sun your balcony gets before watering."}
+    ]
+  },
+  {
+    "key": "showcase-postcards",
+    "title": "Designing a set of postcards",
+    "messages": [
+      {"role": "user", "text": "Suggest a theme for three hand-drawn postcards."},
+      {"role": "assistant", "text": "Try three views of one landscape: the first light over a hill, the midday trail, and the stars coming out over the campsite."}
+    ]
+  },
+  {
+    "key": "showcase-bread",
+    "title": "A weekend bread notebook",
+    "messages": [
+      {"role": "user", "text": "What should I record when I test a new bread recipe?"},
+      {"role": "assistant", "text": "Record the flour, water temperature, rise time, and oven setting. Add a note about the crust and crumb once the loaf cools."}
+    ]
+  }
+]
