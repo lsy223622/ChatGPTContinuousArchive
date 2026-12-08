@@ -28,13 +28,13 @@ public:
 
     ~Tray() { Shell_NotifyIconW(NIM_DELETE, &icon); }
 
-    UINT Menu(POINT point, bool running, bool canToggle) const {
+    UINT Menu(POINT point, bool running, bool canToggle, bool canOpenFolder = true) const {
         const auto menu = CreatePopupMenu();
         if (!menu) return 0;
         AppendMenuW(menu, MF_STRING, Restore, L"打开 CCA Archive Server");
         AppendMenuW(menu, MF_STRING | (canToggle ? MF_ENABLED : MF_GRAYED), Server,
             running ? L"停止服务" : L"启动服务");
-        AppendMenuW(menu, MF_STRING, Folder, L"打开归档文件夹");
+        AppendMenuW(menu, MF_STRING | (canOpenFolder ? MF_ENABLED : MF_GRAYED), Folder, L"打开归档文件夹");
         AppendMenuW(menu, MF_STRING | (running ? MF_ENABLED : MF_GRAYED), Viewer, L"打开查看器");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, Exit, L"退出");

@@ -308,7 +308,11 @@ class MainWindow {
     }
 
     void ChooseFolder() {
-        if (busy || running || !ready) return;
+        if (!ready || running || exiting) return;
+        if (busy) {
+            if (polling && !pendingAction) pendingAction = [this] { ChooseFolder(); };
+            return;
+        }
         try {
             com_ptr<IFileOpenDialog> dialog;
             check_hresult(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
@@ -404,7 +408,7 @@ class MainWindow {
                 self->Restore();
                 break;
             case WM_CONTEXTMENU:
-                switch (self->tray->Menu({GET_X_LPARAM(w), GET_Y_LPARAM(w)}, self->running, self->ready && (!self->busy || self->polling) && !self->exiting)) {
+                switch (self->tray->Menu({GET_X_LPARAM(w), GET_Y_LPARAM(w)}, self->running, self->ready && (!self->busy || self->polling) && !self->exiting, self->ready)) {
                 case Tray::Restore: self->Restore(); break;
                 case Tray::Folder: self->OpenFolder(); break;
                 case Tray::Viewer: self->OpenViewer(); break;

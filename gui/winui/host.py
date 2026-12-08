@@ -47,10 +47,16 @@ def main():
                 if action == "settings":
                     response = {"root": root, "auto_start": auto_start, "port": port}
                 elif action == "save":
-                    new_root = request["root"]
+                    new_root = request.get("root")
+                    if not isinstance(new_root, str) or not new_root.strip():
+                        raise ValueError("Archive folder path must be a non-empty string.")
+                    new_root = str(Path(new_root.strip()).expanduser().resolve())
                     if server and new_root != root:
                         raise ValueError("Stop the server before changing the archive folder.")
-                    new_settings = {"archive_root": new_root, "auto_start": request["auto_start"]}
+                    new_settings = {
+                        "archive_root": new_root,
+                        "auto_start": bool(request.get("auto_start", True)),
+                    }
                     config_path.parent.mkdir(parents=True, exist_ok=True)
                     temporary = config_path.with_suffix(".tmp")
                     temporary.write_text(json.dumps(new_settings, indent=2), "utf-8")

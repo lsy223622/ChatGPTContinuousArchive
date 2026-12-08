@@ -37,7 +37,7 @@ jobs:
           python -m pip install Pillow==13.0.0
           npm run test:gui
       - name: Python compile check
-        run: python -m compileall -q services/archive tests/harness tests/fixtures
+        run: python -m compileall -q services/archive gui/winui tests/harness tests/fixtures
 
   core-linux:
     name: core (Linux)

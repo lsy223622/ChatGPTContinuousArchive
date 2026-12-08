@@ -59,14 +59,15 @@ if (!pairingCode) {
 let server = startArchive(root, { port: archivePort });
 const harness = startHarness({ port: harnessPort });
 let archiveReady;
+let harnessReady;
 try {
   archiveReady = await server.ready;
+  harnessReady = await harness.ready;
 } catch (error) {
-  console.error(`[demo] archive service did not start on ${archivePort}: ${error.message}`);
-  await harness.stop();
+  console.error(`[demo] startup failed: ${error.message}`);
+  await Promise.allSettled([server.stop(), harness.stop()]);
   process.exit(1);
 }
-const harnessReady = await harness.ready;
 const baseUrl = archiveReady.baseUrl;
 const harnessUrl = harnessReady.baseUrl;
 

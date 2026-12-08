@@ -61,12 +61,13 @@ function writeDist(distName, relativePath, content) {
   const target = path.join(distDir, distName, relativePath);
   mkdirSync(path.dirname(target), { recursive: true });
   writeFileSync(target, content);
-  generatedFiles.set(`${distName}/${relativePath}`, content.length);
+  generatedFiles.set(`${distName}/${relativePath}`, Buffer.byteLength(content, "utf8"));
 }
 
 function buildManifest(variant) {
-  const overrides = manifestConfig[variant] ?? {};
-  if (!overrides || typeof overrides !== "object") fail(`manifest.config.json missing "${variant}" block`);
+  const rawOverrides = manifestConfig[variant] ?? {};
+  if (!rawOverrides || typeof rawOverrides !== "object") fail(`manifest.config.json missing "${variant}" block`);
+  const overrides = { ...rawOverrides };
   const base = { ...manifestConfig };
   delete base.dev;
   delete base.prod;
