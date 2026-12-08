@@ -150,7 +150,6 @@ namespace CCA {
     private assetStates: Record<string, string>;
     /** Event-id → opaque DOM/message evidence, committed only with the event. */
     private pendingDomTokens: Record<string, string>;
-    private pendingContentFingerprints: Record<string, string>;
     private pendingConversationDomTokens: Record<string, string[]>;
     private identityState: "pending" | "stable" | "transitioning" | "ambiguous";
     private aliasEmittedCount: number;
@@ -163,7 +162,6 @@ namespace CCA {
       this.messageStates = {};
       this.assetStates = {};
       this.pendingDomTokens = {};
-      this.pendingContentFingerprints = {};
       this.pendingConversationDomTokens = {};
       this.identityState = "pending";
       this.aliasEmittedCount = 0;
@@ -176,7 +174,6 @@ namespace CCA {
       this.messageStates = {};
       this.assetStates = {};
       this.pendingDomTokens = {};
-      this.pendingContentFingerprints = {};
       this.pendingConversationDomTokens = {};
       this.identityState = "pending";
       this.aliasEmittedCount = 0;
@@ -502,7 +499,6 @@ namespace CCA {
             stable: payload.warnings.indexOf("provisional_message_key") < 0,
           };
           delete this.pendingDomTokens[event.event_id];
-          delete this.pendingContentFingerprints[event.event_id];
         } else if (event.event_type === "asset_referenced") {
           const payload = event.payload as AssetReferencedPayload;
           this.assetStates[
@@ -695,7 +691,6 @@ namespace CCA {
         pageVisible,
       );
       this.pendingDomTokens[envelope.event_id] = message.domToken ?? "";
-      this.pendingContentFingerprints[envelope.event_id] = messageContentFingerprint(message);
       return envelope;
     }
 

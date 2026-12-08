@@ -671,7 +671,9 @@ namespace CCA {
     // occupy much more of the event than a paragraph with the same block count.
     if (limited || utf8Length(JSON.stringify(blocks)) > MAX_STRUCTURE_BYTES) {
       warnings.push("structure_capture_limited");
-      return [];
+      while (blocks.length > 0 && utf8Length(JSON.stringify(blocks)) > MAX_STRUCTURE_BYTES) {
+        blocks.pop();
+      }
     }
     return blocks;
   }

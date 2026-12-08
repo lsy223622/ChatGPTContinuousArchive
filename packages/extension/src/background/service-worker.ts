@@ -715,7 +715,14 @@ namespace CCA {
       const tabs = this.chrome.tabs;
       if (!tabs) return;
       try {
-        const openTabs = await Promise.resolve(tabs.query({}));
+        let openTabs: Array<{ id?: number }>;
+        try {
+          openTabs = await Promise.resolve(
+            tabs.query({ url: ["https://chatgpt.com/*", "http://127.0.0.1/*"] }),
+          );
+        } catch {
+          openTabs = await Promise.resolve(tabs.query({}));
+        }
         for (const tab of openTabs) {
           if (!tab || typeof tab.id !== "number") continue;
           try {
@@ -1268,7 +1275,11 @@ namespace CCA {
             let host = turn?.closest<HTMLElement>("[data-thread-frame-scrollbar], .thread-scroll-container");
             if (!host) {
               for (let parent = turn?.parentElement; parent; parent = parent.parentElement) {
-                if (parent === document.scrollingElement || /^(auto|scroll)$/.test(getComputedStyle(parent).overflowY)) {
+                if (
+                  parent === document.scrollingElement ||
+                  (/^(auto|scroll)$/.test(getComputedStyle(parent).overflowY) &&
+                    parent.scrollHeight > parent.clientHeight + 4)
+                ) {
                   host = parent;
                   break;
                 }

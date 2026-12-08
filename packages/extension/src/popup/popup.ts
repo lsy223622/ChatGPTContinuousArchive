@@ -285,6 +285,7 @@ namespace CCA {
     private autoOpenedAdvanced: boolean;
     /** Whether the merged "Manual" dropdown is showing its actions. */
     private manualMenuOpen: boolean;
+    private refreshInFlight: Promise<void> | null;
 
     constructor(env: PopupEnv) {
       this.env = env;
@@ -297,6 +298,7 @@ namespace CCA {
       this.advancedOpen = false;
       this.autoOpenedAdvanced = false;
       this.manualMenuOpen = false;
+      this.refreshInFlight = null;
     }
 
     init(): void {
@@ -305,14 +307,6 @@ namespace CCA {
       const form = this.el("pairing-form");
       if (form && typeof form.addEventListener === "function") {
         form.addEventListener("submit", (event?: unknown) => {
-          const handler = event as { preventDefault?: () => void } | undefined;
-          if (handler && typeof handler.preventDefault === "function") handler.preventDefault();
-          void this.pair();
-        });
-      }
-      const pairButton = this.el("pair-button");
-      if (pairButton && typeof pairButton.addEventListener === "function") {
-        pairButton.addEventListener("click", (event?: unknown) => {
           const handler = event as { preventDefault?: () => void } | undefined;
           if (handler && typeof handler.preventDefault === "function") handler.preventDefault();
           void this.pair();
@@ -977,7 +971,15 @@ namespace CCA {
       await this.refresh();
     }
 
-    async refresh(): Promise<void> {
+    refresh(): Promise<void> {
+      if (this.refreshInFlight !== null) return this.refreshInFlight;
+      this.refreshInFlight = this.doRefresh().finally(() => {
+        this.refreshInFlight = null;
+      });
+      return this.refreshInFlight;
+    }
+
+    private async doRefresh(): Promise<void> {
       const response = await this.send({ type: "cca.status" });
       if (response === null) {
         this.renderStatusUnavailable();
@@ -1133,7 +1135,16 @@ namespace CCA {
         const found = await Promise.resolve(tabs.query({ active: true, currentWindow: true }));
         if (!Array.isArray(found) || found.length === 0) return { id: null, url: null };
         const url = typeof found[0].url === "string" ? found[0].url : null;
-        const match = url === null ? null : CONVERSATION_URL_RE.exec(url);
+        if (url === null) return { id: null, url: null };
+        let pathname = url;
+        try {
+          const parsed = new URL(url);
+          if (parsed.origin !== "https://chatgpt.com") return { id: null, url };
+          pathname = parsed.pathname;
+        } catch {
+          return { id: null, url };
+        }
+        const match = CONVERSATION_URL_RE.exec(pathname);
         return { id: match === null ? null : match[1], url };
       } catch {
         return { id: null, url: null };
