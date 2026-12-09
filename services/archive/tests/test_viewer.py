@@ -350,6 +350,7 @@ class ViewerApiTests(ArchiveTestBase):
                     "dom-1",
                     "旧版本答案：这一段内容与后来的网页捕获文本不一致。",
                     role="assistant",
+                    stream_state="streaming",
                     at="2026-10-27T08:15:42.779Z",
                     completeness="provider_history_api",
                 ),
@@ -757,6 +758,58 @@ class ViewerApiTests(ArchiveTestBase):
         )
         self.assertEqual("visible_dom_only", payload2["provenance"]["evidence"])
         self.assertTrue(payload2["provenance"]["notes"])
+
+    def test_trailing_dom_with_markdown_text_drift_keeps_settled_provider_version(self) -> None:
+        provider_text = "1. **第一项**：见 [GitHub](https://github.com/example)"
+        conv_hist = self.factory.conversation_observed(
+            "conv-md-drift",
+            title="Markdown Drift",
+            completeness="provider_history_api",
+            at="2026-10-25T00:00:01.000Z",
+            visible_message_refs=["m-drift"],
+        )
+        conv_hist["source"] = "history_api"
+        msg_hist = self.factory.message_observed(
+            "conv-md-drift",
+            "m-drift",
+            provider_text,
+            role="assistant",
+            completeness="provider_history_api",
+            stream_state="settled",
+            at="2026-10-25T00:00:01.000Z",
+        )
+        msg_hist["source"] = "history_api"
+        conv_dom = self.factory.conversation_observed(
+            "conv-md-drift",
+            title="Markdown Drift",
+            completeness="visible_dom_only",
+            at="2026-10-25T00:02:00.000Z",
+            visible_message_refs=["m-drift"],
+        )
+        conv_dom["source"] = "dom_live"
+        msg_dom = self.factory.message_observed(
+            "conv-md-drift",
+            "m-drift",
+            "第一项：见 GitHub",
+            role="assistant",
+            completeness="visible_dom_only",
+            stream_state="settled",
+            at="2026-10-25T00:02:00.000Z",
+        )
+        msg_dom["source"] = "dom_live"
+        self.post_events_results([conv_hist, msg_hist, conv_dom, msg_dom])
+        listing = self.get_json("/viewer/api/accounts/local/conversations", token=None)
+        conv_id = next(
+            row["id"] for row in listing["conversations"] if row["title"] == "Markdown Drift"
+        )
+        payload = self.get_json(
+            "/viewer/api/accounts/local/conversations/" + conv_id, token=None
+        )
+        message = payload["messages"][0]
+        self.assertEqual("provider", message["source"])
+        self.assertEqual(provider_text, message["text"])
+        self.assertEqual("provider_history_api", payload["provenance"]["evidence"])
+        self.assertEqual([], payload["provenance"]["notes"])
 
 
 class ViewerReadmePathTests(ArchiveTestBase):

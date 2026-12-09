@@ -21,13 +21,14 @@ class MessagePresentation:
     ) -> tuple[sqlite3.Row | None, bool, str]:
         """Pick the displayed version and its ``source`` label.
 
-        The newest settled version always wins; an older capture is never
-        preferred just because it is richer.  A DOM capture that merely echoes
-        provider content is replaced by the provider version: either because a
-        provider refresh observed at/after it already confirmed the message
-        (``provider_floor``), or because its visible text is identical.  Any
-        remaining DOM capture is labelled ``dom`` so the page can show the
-        capture-source badge.
+        The newest settled version always wins among captures of equal authority.
+        When a settled ``provider_history_api`` version exists for a message
+        node, it stays authoritative over trailing ``dom_live`` echoes on that
+        same node (edits/regenerations on ChatGPT create distinct node IDs).
+        Otherwise, a DOM capture that merely echoes provider content is replaced
+        by the provider version via ``provider_floor`` or identical visible text,
+        and any remaining DOM capture is labelled ``dom`` so the page can show
+        the capture-source badge.
         """
         candidates: list[tuple[sqlite3.Row, bool]] = []
         for version in versions:
@@ -66,6 +67,13 @@ class MessagePresentation:
         provider = self._newest_provider(versions)
         if provider is None:
             return version, "dom"
+        if provider["stream_state"] == "settled":
+            # A settled provider_history_api version is authoritative for this
+            # message node (on ChatGPT, edits and regenerations create new message
+            # node IDs). Trailing dom_live captures on the same node are rendered
+            # DOM echoes (still scanned separately by ImagePresentation for layout
+            # and inline-image hints), not newer edits.
+            return provider, "provider"
         if provider_floor and version["observed_at"] <= provider_floor:
             # A provider refresh happened at/after this DOM observation, so the
             # provider capture is authoritative for this message. The DOM copy is
@@ -92,7 +100,9 @@ class MessagePresentation:
         ]
         if not providers:
             return None
-        return max(providers, key=lambda item: (item["observed_at"], item["id"]))
+        settled = [v for v in providers if v["stream_state"] == "settled"]
+        pool = settled or providers
+        return max(pool, key=lambda item: (item["observed_at"], item["id"]))
 
     def _completeness(
         self,
