@@ -768,7 +768,7 @@ input[type="search"]::placeholder { color: var(--text-faint); }
 .gen-local-group[data-direction="row"] { flex-direction: row; flex-wrap: wrap; gap: 0.45rem 0.9rem; }
 .gen-local-choice { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; }
 .gen-local-choice input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--text); cursor: inherit; }
-.gen-local-input {
+.gen-local-input, .gen-local-textarea, .gen-local-select {
   width: 100%;
   padding: 0.5rem 0.7rem;
   border: 1px solid var(--border);
@@ -777,6 +777,39 @@ input[type="search"]::placeholder { color: var(--text-faint); }
   color: var(--text);
   font: inherit;
 }
+.gen-local-textarea { resize: vertical; }
+.gen-local-slider-row { display: flex; align-items: center; gap: 0.7rem; }
+.gen-local-slider { flex: 1; accent-color: var(--text); cursor: pointer; }
+.gen-local-slider-value { min-width: 2.5rem; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.9em; color: var(--text-muted); }
+.gen-card, .gen-callout {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.8rem 1rem;
+  background: rgba(127, 127, 127, 0.05);
+}
+.gen-callout[data-variant="warning"] { border-color: #d97706; background: rgba(217, 119, 6, 0.08); }
+.gen-callout[data-variant="info"] { border-color: #2563eb; background: rgba(37, 99, 235, 0.08); }
+.gen-card-title { font-weight: 600; margin-bottom: 0.4rem; }
+.gen-tabs { display: flex; flex-direction: column; gap: 0.6rem; }
+.gen-tablist { display: flex; flex-wrap: wrap; gap: 0.35rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; }
+.gen-tab-btn {
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  padding: 0.3rem 0.7rem;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.gen-tab-btn.is-active {
+  background: var(--bg-elevated, rgba(127, 127, 127, 0.14));
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+}
+.gen-progress { display: flex; align-items: center; gap: 0.6rem; }
+.gen-progress-bar { flex: 1; height: 0.55rem; accent-color: var(--text); }
+.gen-progress-text { font-size: 0.85em; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .gen-local-submit {
   align-self: flex-start;
   border: 0;

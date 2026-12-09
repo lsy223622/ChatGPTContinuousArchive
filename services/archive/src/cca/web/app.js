@@ -604,6 +604,23 @@
     fill.style.width = Math.round(ratio * 100) + "%";
     track.appendChild(fill);
     group.appendChild(track);
+    var row = el("div", "gen-local-slider-row");
+    var range = el("input", "gen-local-slider");
+    range.type = "range";
+    range.min = String(min);
+    range.max = String(max);
+    range.step = String(control.step == null ? 1 : control.step);
+    range.value = current !== "" && isFinite(numeric) ? String(numeric) : String(min);
+    range.setAttribute("aria-label", label);
+    var readout = el("output", "gen-local-slider-value", range.value);
+    range.addEventListener("input", function () {
+      readout.textContent = range.value;
+      var val = Number(range.value);
+      var pct = max > min ? Math.min(1, Math.max(0, (val - min) / (max - min))) : 0;
+      fill.style.width = Math.round(pct * 100) + "%";
+    });
+    row.append(range, readout);
+    group.appendChild(row);
     var suffix = current !== "" ? "当前：" + current : "未设置";
     group.appendChild(el("p", "widget-note", min + "–" + max + "，步长 " + String(control.step == null ? 1 : control.step) + "， " + suffix));
     return group;
@@ -733,9 +750,64 @@
       var field = el("input", "gen-local-input");
       field.type = "text";
       field.placeholder = options.placeholder || "";
+      if (options.default != null) field.value = String(options.default);
       field.setAttribute("aria-label", heading?.textContent.trim() || field.placeholder || "答案");
       if (options.binding) field.dataset.promptBinding = options.binding;
       container.appendChild(field);
+    } else if (block.component === "textarea") {
+      var area = el("textarea", "gen-local-textarea");
+      area.placeholder = options.placeholder || "";
+      var rows = Number(options.rows);
+      if (isFinite(rows) && rows > 0) area.rows = Math.min(12, Math.floor(rows));
+      else area.rows = 3;
+      if (options.default != null) area.value = String(options.default);
+      area.setAttribute("aria-label", heading?.textContent.trim() || area.placeholder || "输入内容");
+      if (options.binding) area.dataset.promptBinding = options.binding;
+      container.appendChild(area);
+    } else if (block.component === "select") {
+      var selectEl = el("select", "gen-local-select");
+      selectEl.setAttribute("aria-label", heading?.textContent.trim() || "选择");
+      if (options.binding) selectEl.dataset.promptBinding = options.binding;
+      var selectOpts = Array.isArray(options.options) ? options.options : [];
+      if (!selectOpts.length && Array.isArray(block.children)) {
+        block.children.forEach(function (child) {
+          if (child.component === "option") {
+            var optVal = child.options?.value != null ? String(child.options.value) : controlText(child);
+            selectOpts.push({ label: controlText(child) || optVal, value: optVal });
+          }
+        });
+      }
+      selectOpts.forEach(function (opt) {
+        var optionNode = document.createElement("option");
+        optionNode.value = String(opt.value == null ? "" : opt.value);
+        optionNode.textContent = String(opt.label || optionNode.value);
+        if (options.selected != null && String(options.selected) === optionNode.value) {
+          optionNode.selected = true;
+        }
+        selectEl.appendChild(optionNode);
+      });
+      container.appendChild(selectEl);
+    } else if (block.component === "slider") {
+      var sMin = Number(options.min);
+      var sMax = Number(options.max);
+      var sStep = Number(options.step);
+      if (!isFinite(sMin)) sMin = 0;
+      if (!isFinite(sMax)) sMax = 100;
+      if (!isFinite(sStep) || sStep <= 0) sStep = 1;
+      var sRow = el("div", "gen-local-slider-row");
+      var sInput = el("input", "gen-local-slider");
+      sInput.type = "range";
+      sInput.min = String(sMin);
+      sInput.max = String(sMax);
+      sInput.step = String(sStep);
+      var sVal = Number(options.default);
+      sInput.value = isFinite(sVal) ? String(sVal) : String(sMin);
+      sInput.setAttribute("aria-label", heading?.textContent.trim() || "滑块");
+      if (options.binding) sInput.dataset.promptBinding = options.binding;
+      var sOut = el("output", "gen-local-slider-value", sInput.value);
+      sInput.addEventListener("input", function () { sOut.textContent = sInput.value; });
+      sRow.append(sInput, sOut);
+      container.appendChild(sRow);
     } else {
       var button = el("button", "gen-local-submit", controlText(block));
       button.type = "button";
@@ -751,9 +823,9 @@
       container.appendChild(details);
       function updatePrompt() {
         var values = new Map();
-        form.querySelectorAll("input[data-prompt-binding]").forEach(function (input) {
-          if (input.type === "checkbox") values.set(input.dataset.promptBinding, String(input.checked));
-          else if (input.type !== "radio" || input.checked) values.set(input.dataset.promptBinding, input.value);
+        form.querySelectorAll("input[data-prompt-binding], textarea[data-prompt-binding], select[data-prompt-binding]").forEach(function (ctrl) {
+          if (ctrl.type === "checkbox") values.set(ctrl.dataset.promptBinding, String(ctrl.checked));
+          else if (ctrl.type !== "radio" || ctrl.checked) values.set(ctrl.dataset.promptBinding, ctrl.value);
         });
         var chunks = options.prompt.map(function (part) {
           if (typeof part === "string") return part;
@@ -776,18 +848,78 @@
     var collage = collageChildren(block);
     var component = collage ? "imagecollage" : block.component;
     var options = block.options || {};
-    if (["radio-group", "checkbox", "button", "input"].includes(component)) {
+    if (["radio-group", "checkbox", "button", "input", "textarea", "select", "slider"].includes(component)) {
       renderLayoutControl(container, block);
+      return;
+    }
+    if (component === "tabs") {
+      var tabsWrap = el("div", "gen-tabs");
+      var tabList = el("div", "gen-tablist");
+      tabList.setAttribute("role", "tablist");
+      var panels = [];
+      var buttons = [];
+      var tabChildren = (Array.isArray(block.children) ? block.children : []).filter(function (c) {
+        return c.component === "tab";
+      });
+      tabChildren.forEach(function (tabBlock, idx) {
+        var tabLabel = String(tabBlock.options?.title || ("标签 " + (idx + 1)));
+        var btn = el("button", "gen-tab-btn" + (idx === 0 ? " is-active" : ""), tabLabel);
+        btn.type = "button";
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+        var panel = el("div", "gen-tab-panel");
+        panel.setAttribute("role", "tabpanel");
+        if (idx !== 0) panel.hidden = true;
+        renderBlocks(panel, Array.isArray(tabBlock.children) ? tabBlock.children : [], images);
+        btn.addEventListener("click", function () {
+          buttons.forEach(function (b, bi) {
+            b.classList.toggle("is-active", bi === idx);
+            b.setAttribute("aria-selected", bi === idx ? "true" : "false");
+            panels[bi].hidden = bi !== idx;
+          });
+        });
+        buttons.push(btn);
+        panels.push(panel);
+        tabList.appendChild(btn);
+      });
+      tabsWrap.appendChild(tabList);
+      panels.forEach(function (p) { tabsWrap.appendChild(p); });
+      container.appendChild(tabsWrap);
+      return;
+    }
+    if (component === "progress") {
+      var pWrap = el("div", "gen-progress");
+      var pVal = Number(options.value ?? options.percent ?? 0);
+      var pMax = Number(options.max ?? 100);
+      if (!isFinite(pMax) || pMax <= 0) pMax = 100;
+      if (!isFinite(pVal)) pVal = 0;
+      pVal = Math.max(0, Math.min(pMax, pVal));
+      var bar = document.createElement("progress");
+      bar.className = "gen-progress-bar";
+      bar.max = pMax;
+      bar.value = pVal;
+      var pText = el("span", "gen-progress-text", Math.round((pVal / pMax) * 100) + "%");
+      pWrap.append(bar, pText);
+      container.appendChild(pWrap);
       return;
     }
     if (component === "icon" && options.name === "square-round-corner" &&
         !block.children?.some(function (child) { return child.kind === "svg"; })) return;
     var layoutTags = {box:"div", row:"div", column:"div", grid:"div", "grid-item":"div",
+      card:"div", callout:"div", tab:"div",
       text:"div", title:"div", caption:"div", label:"div", badge:"span", icon:"span", divider:"hr",
       asyncimage:"div", asyncimagegroup:"div", imagecollage:"div", br:"br",
       list:options.marker === "number" ? "ol" : "ul", "list-item":"li"};
     var tag = Object.prototype.hasOwnProperty.call(layoutTags, component) ? layoutTags[component] : "div";
     var node = el(tag, "gen-layout gen-" + tag);
+    if (component === "card") node.classList.add("gen-card");
+    if (component === "callout") {
+      node.classList.add("gen-callout");
+      if (options.variant) node.dataset.variant = String(options.variant);
+    }
+    if (component === "card" || component === "callout") {
+      if (options.title) node.appendChild(el("div", "gen-card-title", String(options.title)));
+    }
     if (collage) node.classList.add("gen-image-collage");
     if (tag === layoutTags[component]) node.dataset.layout = component;
     if (options.localForm === true) node.dataset.localForm = "";

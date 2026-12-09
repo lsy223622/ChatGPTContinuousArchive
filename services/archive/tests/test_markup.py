@@ -342,5 +342,57 @@ class PuaReferenceTests(unittest.TestCase):
         self.assertNotIn("\ue202", rendered)
 
 
+class RichGenUILayoutTests(unittest.TestCase):
+    def test_interactive_local_form_supports_slider_select_textarea_and_input(self) -> None:
+        markup = (
+            '{@body const [name, setName] = DIL.useState("Alice")}\n'
+            '{@body const [budget, setBudget] = DIL.useState(50)}\n'
+            '{@body const [tier, setTier] = DIL.useState("pro")}\n'
+            '{@body const [notes, setNotes] = DIL.useState("")}\n'
+            '<box border padding={3}>\n'
+            '<input value={name} placeholder="Name"/>\n'
+            '<slider value={budget} min={10} max={100} step={10}/>\n'
+            '<select value={tier} options={[{label: "Basic", value: "basic"}, {label: "Pro", value: "pro"}]}/>\n'
+            '<textarea value={notes} rows={4} placeholder="Notes"/>\n'
+            '<button onClick={() => GenUI.issueNewTurn("Name: " + name + ", Budget: " + budget + ", Tier: " + tier + ", Notes: " + notes)}>Submit</button>\n'
+            '</box>'
+        )
+        blocks = derive_structure(markup)
+        self.assertEqual(1, len(blocks))
+        root = blocks[0]
+        self.assertEqual("layout", root["kind"])
+        self.assertTrue(root["options"].get("localForm"))
+        by_comp = {child["component"]: child for child in root["children"] if child.get("kind") == "layout"}
+        self.assertEqual("Alice", by_comp["input"]["options"]["default"])
+        self.assertEqual("50", by_comp["slider"]["options"]["default"])
+        self.assertEqual("10", by_comp["slider"]["options"]["min"])
+        self.assertEqual("pro", by_comp["select"]["options"]["selected"])
+        self.assertEqual(2, len(by_comp["select"]["options"]["options"]))
+        self.assertEqual("4", by_comp["textarea"]["options"]["rows"])
+        self.assertTrue(by_comp["button"]["options"]["prompt"])
+
+    def test_card_callout_progress_and_tabs_layout_blocks(self) -> None:
+        markup = (
+            '<card title="Summary">\n'
+            '<callout variant="warning" title="Notice">Check logs</callout>\n'
+            '<progress value={65} max={100}/>\n'
+            '<tabs>\n'
+            '<tab title="First">Tab one body</tab>\n'
+            '<tab title="Second">Tab two body</tab>\n'
+            '</tabs>\n'
+            '</card>'
+        )
+        blocks = derive_structure(markup)
+        self.assertEqual(1, len(blocks))
+        card = blocks[0]
+        self.assertEqual("card", card["component"])
+        self.assertEqual("Summary", card["options"]["title"])
+        comps = [child["component"] for child in card["children"]]
+        self.assertEqual(["callout", "progress", "tabs"], comps)
+        self.assertEqual("65", card["children"][1]["options"]["value"])
+        tabs = card["children"][2]["children"]
+        self.assertEqual(["First", "Second"], [t["options"]["title"] for t in tabs])
+
+
 if __name__ == "__main__":
     unittest.main()

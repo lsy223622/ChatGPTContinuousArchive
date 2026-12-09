@@ -197,13 +197,17 @@ _MARKUP_TOKEN_RE = re.compile(
     r"|^(?P<indented> {4}|\t)[^\n]*(?:\n|$)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
     r"|(?P<pua>\ue200[^\ue201]+\ue201)"
-    r"|<(?:svg|box|row|form|WritingBlock|AsyncImageGroup|list)(?=[\s/>])",
+    r"|<(?:svg|box|row|form|WritingBlock|AsyncImageGroup|list|card|callout|progress|tabs)(?=[\s/>])",
     re.IGNORECASE | re.MULTILINE,
 )
 _TICK_RUN_RE = re.compile(r"`+")
 _STATE_STRING_RE = re.compile(
     r"\{@body\s+const\s+\[\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*[A-Za-z_][A-Za-z0-9_]*\s*\]"
     r"\s*=\s*DIL\.useState\(\s*\"((?:[^\"\\\\]|\\\\.)*)\"\s*\)\s*\}"
+)
+_STATE_NUMBER_RE = re.compile(
+    r"\{@body\s+const\s+\[\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*[A-Za-z_][A-Za-z0-9_]*\s*\]"
+    r"\s*=\s*DIL\.useState\(\s*(-?\d+(?:\.\d+)?)\s*\)\s*\}"
 )
 _STATE_BOOLEAN_RE = re.compile(
     r"\{@body\s+const\s+\[\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*[A-Za-z_][A-Za-z0-9_]*\s*\]"
@@ -315,6 +319,7 @@ def _clean_markdown(text: str, citation_sources: Any = None) -> str:
     for pattern in _STRIP_TAGS:
         cleaned = pattern.sub("", cleaned)
     cleaned = _STATE_STRING_RE.sub("", cleaned)
+    cleaned = _STATE_NUMBER_RE.sub("", cleaned)
     cleaned = _STATE_ARRAY_RE.sub("", cleaned)
     cleaned = _STATE_BOOLEAN_RE.sub("", cleaned)
     cleaned = _INDEXED_STATE_RE.sub("", cleaned)
@@ -464,6 +469,8 @@ def _state_values(text: str) -> tuple[dict[str, str], dict[str, list[str]]]:
     strings: dict[str, str] = {}
     for name, value in _STATE_STRING_RE.findall(text):
         strings[name] = _unescape(value)
+    for name, value in _STATE_NUMBER_RE.findall(text):
+        strings.setdefault(name, value)
     arrays: dict[str, list[str]] = {}
     for name, body in _STATE_ARRAY_RE.findall(text):
         arrays[name] = [_unescape(item) for item in _string_literals(body)]
@@ -835,6 +842,7 @@ _LAYOUT_NAMES = frozenset({
     "box", "row", "column", "grid", "grid-item", "text", "title", "caption",
     "icon", "divider", "asyncimage", "asyncimagegroup", "br", "col", "badge", "svg", "list", "list-item",
     "label", "radio-group", "radio", "checkbox", "button", "input",
+    "textarea", "select", "option", "slider", "card", "callout", "progress", "tabs", "tab",
 })
 _LAYOUT_TAG_RE = re.compile(
     r"<(/?)(" + "|".join(sorted(_LAYOUT_NAMES, key=len, reverse=True)) + r")(?=[\s/>])",
@@ -843,8 +851,9 @@ _LAYOUT_TAG_RE = re.compile(
 _WRITING_END_RE = re.compile(r"</WritingBlock\s*>", re.IGNORECASE)
 _LAYOUT_PROPS = frozenset({
     "align", "aspectRatio", "background", "color", "columns", "direction", "flex",
-    "gap", "height", "justify", "marker", "maxWidth", "minHeight", "name", "padding", "radius",
-    "size", "span", "textAlign", "theme", "weight", "width",
+    "gap", "height", "justify", "marker", "max", "maxWidth", "min", "minHeight",
+    "name", "padding", "percent", "placeholder", "radius", "rows", "size", "span",
+    "step", "textAlign", "theme", "title", "value", "variant", "weight", "width",
 })
 
 
@@ -1090,9 +1099,55 @@ def _layout_control_options(
     if component == "input":
         binding = attrs.get("value~expr", "")
         match = re.fullmatch(rf"({_SUBMIT_NAME})\[(\d{{1,2}})\]", binding)
-        if not match or int(match[2]) >= fields.get(match[1], 0):
+        if match and int(match[2]) < fields.get(match[1], 0):
+            return {"binding": binding, "placeholder": attrs.get("placeholder", "")}
+        if binding and binding in strings:
+            return {"binding": binding, "default": strings[binding], "placeholder": attrs.get("placeholder", "")}
+        if not binding:
+            return {"default": attrs.get("value", ""), "placeholder": attrs.get("placeholder", "")}
+        return None
+    if component == "textarea":
+        binding = attrs.get("value~expr", "")
+        rows = attrs.get("rows") or attrs.get("rows~expr") or ""
+        match = re.fullmatch(rf"({_SUBMIT_NAME})\[(\d{{1,2}})\]", binding)
+        if match and int(match[2]) < fields.get(match[1], 0):
+            return {"binding": binding, "placeholder": attrs.get("placeholder", ""), "rows": rows}
+        if binding and binding in strings:
+            return {"binding": binding, "default": strings[binding], "placeholder": attrs.get("placeholder", ""), "rows": rows}
+        if not binding:
+            return {"default": attrs.get("value", ""), "placeholder": attrs.get("placeholder", ""), "rows": rows}
+        return None
+    if component == "select":
+        binding = attrs.get("value~expr")
+        if binding and binding not in strings:
             return None
-        return {"binding": binding, "placeholder": attrs.get("placeholder", "")}
+        options: list[dict[str, str]] = []
+        expr = attrs.get("options~expr", "")
+        for item_match in re.finditer(
+            r"label\s*:\s*(?:\"([^\"]*)\"|'([^']*)')[^}]*?value\s*:\s*(?:\"([^\"]*)\"|'([^']*)')",
+            expr,
+        ):
+            lbl = item_match.group(1) if item_match.group(1) is not None else (item_match.group(2) or "")
+            val = item_match.group(3) if item_match.group(3) is not None else (item_match.group(4) or "")
+            options.append({"label": _unescape(lbl), "value": _unescape(val)})
+        return {
+            "binding": binding,
+            "selected": _default_for(attrs, strings),
+            "options": options,
+        }
+    if component == "option":
+        return {"value": attrs.get("value", "")}
+    if component == "slider":
+        binding = attrs.get("value~expr")
+        if binding and binding not in strings:
+            return None
+        return {
+            "binding": binding,
+            "default": _default_for(attrs, strings) or attrs.get("value", ""),
+            "min": attrs.get("min") or attrs.get("min~expr") or "0",
+            "max": attrs.get("max") or attrs.get("max~expr") or "100",
+            "step": attrs.get("step") or attrs.get("step~expr") or "1",
+        }
     return {
         "block": bool(re.search(r"\sblock(?=[\s/>])", tag)),
         "prompt": _literal_submit_parts(attrs.get("onClick~expr", ""), strings, booleans, arrays, fields),
@@ -1134,7 +1189,7 @@ def _layout_tree(
             stack.pop()
             continue
         options = _layout_options(tag)
-        if name in {"radio-group", "radio", "checkbox", "button", "input"} and control_state is not None:
+        if name in {"radio-group", "radio", "checkbox", "button", "input", "textarea", "select", "option", "slider"} and control_state is not None:
             control = _layout_control_options(name, tag, *control_state)
             if control is None:
                 return None
@@ -1233,13 +1288,13 @@ def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, 
                 index = close.end()
                 continue
         if _BOX_OPEN_RE.match(text, index) or token.group().lower().startswith(
-            ("<form", "<asyncimagegroup", "<list", "<row")
+            ("<form", "<asyncimagegroup", "<list", "<row", "<card", "<callout", "<progress", "<tabs")
         ):
             layout_end = None if token.group().lower().startswith("<form") else _balanced_layout_end(text, index)
             start, end = (index, layout_end) if layout_end else _find_region(text, index)
             region = text[start:end]
             controls = {tag.lower() for tag in _CONTROL_RE.findall(region)}
-            if layout_end is not None and controls and controls <= {"radio-group", "checkbox", "input"}:
+            if layout_end is not None and controls and controls <= {"radio-group", "checkbox", "input", "textarea", "select", "slider"}:
                 expanded = _expand_indexed_fields(region, indexed_lists, indexed_fields)
                 layout = None if "{#" in expanded else _layout_tree(
                     expanded, citation_sources, (state_strings, state_booleans, indexed_lists, indexed_fields),
