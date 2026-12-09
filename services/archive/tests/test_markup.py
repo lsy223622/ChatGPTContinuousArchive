@@ -322,5 +322,25 @@ class VisibleTextTests(unittest.TestCase):
         self.assertNotEqual(visible_text(provider), visible_text(rendered))
 
 
+class PuaReferenceTests(unittest.TestCase):
+    def test_pua_cite_and_entity_tokens_resolve_cleanly(self) -> None:
+        text = (
+            "结论参考 \ue200cite\ue202turn0search0\ue202turn0search1\ue201，"
+            '涉及 \ue200entity\ue202["software","OpenClash"]\ue201。'
+        )
+        blocks = derive_structure(
+            text,
+            {"turn0search0": {"url": "https://example.com/a", "title": "Source A"}},
+        )
+        self.assertEqual(1, len(blocks))
+        rendered = blocks[0]["text"]
+        self.assertIn("[Source A](<https://example.com/a>)", rendered)
+        self.assertIn("〔引用 1 条，来源未归档〕", rendered)
+        self.assertIn("OpenClash", rendered)
+        self.assertNotIn("\ue200", rendered)
+        self.assertNotIn("\ue201", rendered)
+        self.assertNotIn("\ue202", rendered)
+
+
 if __name__ == "__main__":
     unittest.main()

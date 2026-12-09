@@ -1675,20 +1675,35 @@ namespace CCA {
       const role = isRecord(message.author) && typeof message.author.role === "string"
         ? message.author.role
         : "unknown";
-      if (role !== "user" && role !== "assistant") return false;
       const content = isRecord(message.content) ? message.content : null;
       const contentType = content && typeof content.content_type === "string"
         ? content.content_type
         : "unknown";
-      if (contentType !== "text" && contentType !== "multimodal_text") return false;
-      if (typeof message.recipient === "string" && message.recipient !== "all") return false;
       const metadata = isRecord(message.metadata) ? message.metadata : null;
       if (metadata && metadata.is_visually_hidden_from_conversation === true) return false;
-      const hasAttachments = metadata && Array.isArray(metadata.attachments) && metadata.attachments.length > 0;
+      const hasAttachments = Boolean(metadata && Array.isArray(metadata.attachments) && metadata.attachments.length > 0);
       const hasAssetPointer = content && Array.isArray(content.parts)
         ? content.parts.some((part) => isRecord(part) && isNonEmptyString(part.asset_pointer))
         : false;
-      return this.messageText(message).length > 0 || hasAttachments || hasAssetPointer;
+      if (role === "tool") {
+        if (contentType === "multimodal_text") return hasAssetPointer || hasAttachments;
+        if (contentType === "execution_output") return this.messageText(message).length > 0;
+        return false;
+      }
+      if (role !== "user" && role !== "assistant") return false;
+      if (contentType === "text" || contentType === "multimodal_text") {
+        if (typeof message.recipient === "string" && message.recipient !== "all") return false;
+        return this.messageText(message).length > 0 || hasAttachments || hasAssetPointer;
+      }
+      if (role === "assistant" && contentType === "code" && (
+        message.recipient === "python" || (content !== null && typeof content.language === "string")
+      )) {
+        return this.messageText(message).length > 0;
+      }
+      if (role === "assistant" && contentType === "tether_quote") {
+        return this.messageText(message).length > 0;
+      }
+      return false;
     }
 
     /**
@@ -2349,7 +2364,9 @@ namespace CCA {
         const roleRaw = isRecord(message.author) && typeof message.author.role === "string"
           ? message.author.role
           : "unknown";
-        const role = ["user", "assistant", "system"].indexOf(roleRaw) >= 0 ? roleRaw : "unknown";
+        const role = roleRaw === "tool"
+          ? "assistant"
+          : (["user", "assistant", "system"].indexOf(roleRaw) >= 0 ? roleRaw : "unknown");
         const text = this.messageText(message);
         const citationSources = this.citationSources(message.metadata, text.slice(0, 1_000_000));
         const parentMessageId = nearestVisibleParent(node);
@@ -2367,6 +2384,7 @@ namespace CCA {
             warnings: [
               "history_api_source",
               parentMessageId === null ? "parent_relationship_unknown" : "parent_relationship_from_provider",
+              ...(roleRaw === "tool" ? ["history_api_tool_output"] : []),
               ...(text.length > 1_000_000 ? ["history_api_text_truncated"] : []),
             ],
             // Authoritative send/finish times. The provider reports epoch seconds;
@@ -2434,7 +2452,29 @@ namespace CCA {
         if (typeof part === "string") out.push(part);
         else if (isRecord(part) && typeof part.text === "string") out.push(part.text);
       }
-      return out.join("\n").trim();
+      const joined = out.join("\n").trim();
+      if (joined.length > 0) return joined;
+      if (typeof content.text !== "string") return "";
+      const body = content.text.trim();
+      if (body.length === 0) return "";
+      const contentType = typeof content.content_type === "string" ? content.content_type : "";
+      if (contentType === "code") {
+        const rawLang = typeof content.language === "string"
+          ? content.language
+          : (message.recipient === "python" ? "python" : "");
+        const lang = /^[a-zA-Z0-9_+-]{1,32}$/.test(rawLang) ? rawLang : "";
+        return "```" + lang + "\n" + body + "\n```";
+      }
+      if (contentType === "execution_output") {
+        return "```text\n" + body + "\n```";
+      }
+      if (contentType === "tether_quote") {
+        const title = typeof content.title === "string" ? content.title.trim() : "";
+        const url = typeof content.url === "string" ? content.url.trim() : "";
+        const header = title && url ? `> **${title}** (${url})\n` : title ? `> **${title}**\n` : "";
+        return header + body.split("\n").map((line) => `> ${line}`).join("\n");
+      }
+      return body;
     }
 
     /** Convert the provider's epoch-seconds timestamp into an ISO string. */
@@ -2444,32 +2484,80 @@ namespace CCA {
       for (const [tag] of text.matchAll(/<Cite\b[^<>]*?\/>/gi)) {
         for (const [id] of tag.matchAll(/\bturn\d+(?:view|search)\d+\b/g)) referenced.add(id);
       }
+      for (const [pua] of text.matchAll(/\ue200cite(?:\ue202[^\ue201\ue202]+)+\ue201/g)) {
+        for (const id of pua.slice(1, -1).split("\ue202").slice(1)) {
+          if (id) referenced.add(id);
+        }
+      }
       if (!referenced.size || !isRecord(metadata)) return sources;
+      const addSource = (refId: string, urlRaw: unknown, titleRaw: unknown): boolean => {
+        if (!referenced.has(refId) || typeof urlRaw !== "string" || urlRaw.length > 4096
+            || /[\s<>\\\x00-\x1f\x7f]/.test(urlRaw)) return false;
+        try {
+          const parsed = new URL(urlRaw);
+          if (!["https:", "http:"].includes(parsed.protocol) || !parsed.hostname
+              || parsed.username || parsed.password) return false;
+        } catch {
+          return false;
+        }
+        sources[refId] = {
+          url: urlRaw,
+          title: typeof titleRaw === "string" ? titleRaw.slice(0, 512) : "",
+        };
+        referenced.delete(refId);
+        return true;
+      };
       const display = metadata.model_dil_v2;
       const appData = isRecord(display) && display.appData;
       const genui = isRecord(appData) && appData.opGenui;
       const results = isRecord(genui) && genui.componentResults;
-      if (!isRecord(results)) return sources;
-      for (const component of Object.values(results)) {
-        const state = isRecord(component) && component.state;
-        if (!isRecord(state) || !Array.isArray(state.items)) continue;
-        for (const item of state.items) {
-          if (!isRecord(item) || typeof item.ref_id !== "string" || !referenced.has(item.ref_id)
-              || typeof item.url !== "string" || item.url.length > 4096
-              || /[\s<>\\\x00-\x1f\x7f]/.test(item.url)) continue;
-          try {
-            const parsed = new URL(item.url);
-            if (!["https:", "http:"].includes(parsed.protocol) || !parsed.hostname
-                || parsed.username || parsed.password) continue;
-          } catch {
-            continue;
+      if (isRecord(results)) {
+        for (const component of Object.values(results)) {
+          const state = isRecord(component) && component.state;
+          if (!isRecord(state) || !Array.isArray(state.items)) continue;
+          for (const item of state.items) {
+            if (!isRecord(item) || typeof item.ref_id !== "string") continue;
+            addSource(item.ref_id, item.url, item.title);
+            if (!referenced.size || Object.keys(sources).length >= 128) return sources;
           }
-          sources[item.ref_id] = {
-            url: item.url,
-            title: typeof item.title === "string" ? item.title.slice(0, 512) : "",
-          };
-          referenced.delete(item.ref_id);
-          if (!referenced.size || Object.keys(sources).length >= 128) return sources;
+        }
+      }
+      if (Array.isArray(metadata.content_references)) {
+        for (const entry of metadata.content_references) {
+          if (!isRecord(entry)) continue;
+          const items = Array.isArray(entry.items) ? entry.items.filter(isRecord) : [];
+          for (const item of items) {
+            if (typeof item.ref_id === "string") {
+              addSource(item.ref_id, item.url, item.title);
+              if (!referenced.size || Object.keys(sources).length >= 128) return sources;
+            }
+          }
+          const matchedText = typeof entry.matched_text === "string" ? entry.matched_text : "";
+          if (matchedText) {
+            const firstItem = items.find((item) => typeof item.url === "string");
+            const fallbackUrl = firstItem?.url ?? entry.url ?? (Array.isArray(entry.safe_urls) ? entry.safe_urls[0] : undefined);
+            const fallbackTitle = firstItem?.title ?? entry.title ?? entry.alt;
+            for (const id of Array.from(referenced)) {
+              if (matchedText.includes(id)) {
+                addSource(id, fallbackUrl, fallbackTitle);
+                if (!referenced.size || Object.keys(sources).length >= 128) return sources;
+              }
+            }
+          }
+        }
+      }
+      if (Array.isArray(metadata.citations)) {
+        for (const entry of metadata.citations) {
+          if (!isRecord(entry)) continue;
+          const meta = isRecord(entry.metadata) ? entry.metadata : null;
+          const extra = meta && isRecord(meta.extra) ? meta.extra : null;
+          const candidateId = typeof entry.ref_id === "string"
+            ? entry.ref_id
+            : (typeof entry.id === "string" ? entry.id : (typeof extra?.cited_message_idx === "string" ? extra.cited_message_idx : ""));
+          if (candidateId) {
+            addSource(candidateId, meta?.url ?? entry.url, meta?.title ?? entry.title);
+            if (!referenced.size || Object.keys(sources).length >= 128) return sources;
+          }
         }
       }
       return sources;

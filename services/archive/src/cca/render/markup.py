@@ -196,6 +196,7 @@ _MARKUP_TOKEN_RE = re.compile(
     r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*(?:\n|$)"
     r"|^(?P<indented> {4}|\t)[^\n]*(?:\n|$)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
+    r"|(?P<pua>\ue200[^\ue201]+\ue201)"
     r"|<(?:svg|box|row|form|WritingBlock|AsyncImageGroup|list)(?=[\s/>])",
     re.IGNORECASE | re.MULTILINE,
 )
@@ -306,7 +307,10 @@ def _clean_inline(text: str) -> str:
     return cleaned.strip()
 
 
-def _clean_markdown(text: str) -> str:
+_PUA_TOKEN_RE = re.compile(r"\ue200[^\ue201]+\ue201")
+
+
+def _clean_markdown(text: str, citation_sources: Any = None) -> str:
     cleaned = text
     for pattern in _STRIP_TAGS:
         cleaned = pattern.sub("", cleaned)
@@ -318,7 +322,11 @@ def _clean_markdown(text: str) -> str:
     for pattern in _WRAPPER_STRIP:
         cleaned = pattern.sub("", cleaned)
     cleaned = re.sub(r"\{#each[^}]*\}", "", cleaned)
-    return re.sub(r"\{/each\}", "", cleaned)
+    cleaned = re.sub(r"\{/each\}", "", cleaned)
+    return _PUA_TOKEN_RE.sub(
+        lambda m: _authored_pua_reference(m.group(0), citation_sources),
+        cleaned,
+    )
 
 
 # --- visible text -----------------------------------------------------------
@@ -928,6 +936,37 @@ def _authored_reference(tag: str, citation_sources: Any) -> str:
     return " · ".join(labels) or "〔引用来源未归档〕"
 
 
+def _authored_pua_reference(token: str, citation_sources: Any) -> str:
+    parts = token[1:-1].split("\ue202")
+    kind = parts[0] if parts else ""
+    if kind == "cite":
+        refs = [ref for ref in parts[1:] if ref.strip()]
+        links: dict[str, str] = {}
+        missing = 0
+        for ref in dict.fromkeys(refs):
+            source = citation_sources.get(ref) if isinstance(citation_sources, dict) else None
+            url = source.get("url") if isinstance(source, dict) else None
+            title = source.get("title") if isinstance(source, dict) else None
+            link = _reference_link(url, title if isinstance(title, str) else "") if isinstance(url, str) else ""
+            if link:
+                links.setdefault(url, link)
+            else:
+                missing += 1
+        labels = list(links.values())
+        if missing:
+            labels.append(f"〔引用 {missing} 条，来源未归档〕")
+        return " · ".join(labels) or "〔引用来源未归档〕"
+    if kind == "entity" and len(parts) > 1:
+        try:
+            data = json.loads(parts[1])
+        except (ValueError, RecursionError):
+            return ""
+        if isinstance(data, list) and len(data) >= 2 and isinstance(data[1], str):
+            label = " ".join(data[1].split())
+            return re.sub(r"([\\\[\]*_\x60])", r"\\\1", html_escape(label))
+    return ""
+
+
 _SUBMIT_STRING = r'"(?:[^"\\]|\\.)*"'
 _SUBMIT_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 _SUBMIT_ENTRY = rf"{_SUBMIT_NAME}\s*:\s*{_SUBMIT_STRING}"
@@ -1071,7 +1110,7 @@ def _layout_tree(
     stack: list[dict[str, Any]] = [{"children": []}]
     cursor = 0
     while (match := _LAYOUT_TAG_RE.search(region, cursor)) is not None:
-        prose = dedent(_clean_markdown(region[cursor:match.start()])).strip()
+        prose = dedent(_clean_markdown(region[cursor:match.start()], citation_sources)).strip()
         if prose:
             if re.search(r"<(?:Link|Cite|Entity)(?=[\s/>])", prose, re.IGNORECASE):
                 stack[-1]["children"].extend(derive_structure(prose, citation_sources))
@@ -1169,6 +1208,10 @@ def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, 
                 buffer.append(_authored_reference(tag, citation_sources))
                 index += len(tag)
                 continue
+        if token.group("pua"):
+            buffer.append(_authored_pua_reference(token.group("pua"), citation_sources))
+            index = token.end()
+            continue
         if token.group().lower().startswith("<svg"):
             match = _SVG_RE.match(text, index)
             if match is not None:

@@ -1798,3 +1798,101 @@ test("history request spacing survives variable storage latency", async () => {
   await sync.fetchJson("/two");
   assert.ok(starts[1] - starts[0] >= 2000);
 });
+
+test("history captures tool multimodal images, code interpreter blocks, and content_references citations", async () => {
+  const events = [];
+  const { sync } = setup(
+    (url) => url.includes("/conversations?")
+      ? fakeResponse(200, { items: [{ id: "conv1", title: "Tool & Citations", update_time: 1700000900 }], total: 1 })
+      : fakeResponse(200, {
+      title: "Tool & Citations",
+      update_time: 1700000900,
+      current_node: "n4",
+      mapping: {
+        n1: {
+          id: "n1",
+          parent: null,
+          message: {
+            id: "u1",
+            author: { role: "user" },
+            create_time: 1700000800,
+            content: { content_type: "text", parts: ["Draw a chart and cite a source"] },
+          },
+        },
+        n2: {
+          id: "n2",
+          parent: "n1",
+          message: {
+            id: "a-code",
+            author: { role: "assistant" },
+            recipient: "python",
+            create_time: 1700000810,
+            content: { content_type: "code", language: "python", text: "print(42)" },
+          },
+        },
+        n3: {
+          id: "n3",
+          parent: "n2",
+          message: {
+            id: "t-img",
+            author: { role: "tool" },
+            create_time: 1700000820,
+            content: {
+              content_type: "multimodal_text",
+              parts: [{ asset_pointer: "file-service://file-chart123", mime_type: "image/png", size_bytes: 2048 }],
+            },
+          },
+        },
+        n4: {
+          id: "n4",
+          parent: "n3",
+          message: {
+            id: "a-final",
+            author: { role: "assistant" },
+            create_time: 1700000830,
+            content: {
+              content_type: "text",
+              parts: ["Here is the answer \ue200cite\ue202turn0search0\ue201."],
+            },
+            metadata: {
+              content_references: [
+                {
+                  matched_text: "\ue200cite\ue202turn0search0\ue201",
+                  items: [{ url: "https://example.com/docs", title: "Example Docs" }],
+                },
+              ],
+            },
+          },
+        },
+      },
+    }),
+    {
+      enqueue: async (batch) => {
+        events.push(...batch);
+        return { ok: true, queued: batch.length, duplicates: 0, rejected: 0 };
+      },
+    },
+  );
+  await sync.fullScan();
+  await sync.tick();
+  const res = await sync.syncNow("conv1");
+  assert.equal(res.ok, true);
+  const messages = events.filter((e) => e.event_type === "message_observed");
+  const codeMsg = messages.find((e) => e.message_ref === "chatgpt:a-code");
+  assert.ok(codeMsg, "code interpreter message should be captured");
+  assert.ok(codeMsg.payload.text.includes("```python\nprint(42)\n```"));
+
+  const toolMsg = messages.find((e) => e.message_ref === "chatgpt:t-img");
+  assert.ok(toolMsg, "tool multimodal message should be captured");
+  assert.equal(toolMsg.payload.role, "assistant");
+  assert.ok(toolMsg.payload.warnings.includes("history_api_tool_output"));
+
+  const assetRef = events.find((e) => e.event_type === "asset_referenced" && e.message_ref === "chatgpt:t-img");
+  assert.ok(assetRef, "tool multimodal asset_pointer should emit asset_referenced");
+  assert.equal(assetRef.payload.provider_file_id, "file-chart123");
+
+  const finalMsg = messages.find((e) => e.message_ref === "chatgpt:a-final");
+  assert.deepEqual(JSON.parse(JSON.stringify(finalMsg.payload.citation_sources)), {
+    turn0search0: { url: "https://example.com/docs", title: "Example Docs" },
+  });
+});
