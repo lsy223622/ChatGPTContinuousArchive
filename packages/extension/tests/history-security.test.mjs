@@ -710,7 +710,7 @@ test("full and incremental scans share a durable page queue while only full refr
         fakeResponse(200, {
           title: "Synthetic chat", update_time: added.update_time,
           current_node: "one", mapping: { one: { id: "one", message: {
-            id: "message-first", author: { role: "user" }, content: { content_type: "text", parts: ["Synthetic"] },
+            id: "message-first", author: { role: "assistant" }, content: { content_type: "text", parts: ["Synthetic\n\n<AsyncImage query=\"example\"/>"] },
           } } },
         }),
       capturePage: async (item) => { starts.push([item.id, item.firstVisibleMessageId]); return null; },
@@ -1405,6 +1405,70 @@ test("requestRealtimeSync is ignored while sign-in is required", async () => {
   assert.equal(stored.pausedReason, "auth_required");
   assert.equal(stored.lastRealtimeRequestAt?.conv1, undefined);
   assert.equal(stored.items.conv1.status, "done");
+});
+
+test("plain-text conversations do not queue background pageCapture", async () => {
+  const clock = { ms: NOW };
+  const added = { id: "plain-chat", title: "Plain chat", update_time: 1700000200 };
+  const pageCalls = [];
+  const { sync, chrome } = persistedSetup({
+    clock,
+    state: persistedHistoryState({
+      phase: "discover",
+      nextDiscoveryAt: NOW - 1,
+    }),
+    handler: (url) => url.includes("/conversations?")
+      ? fakeResponse(200, { items: [added], total: 1 })
+      : fakeResponse(200, {
+          title: "Plain chat", update_time: added.update_time,
+          current_node: "one", mapping: { one: { id: "one", message: {
+            id: "msg-plain", author: { role: "assistant" }, content: { content_type: "text", parts: ["Just markdown text."] },
+          } } },
+        }),
+    capturePage: async (item) => { pageCalls.push(item.id); return null; },
+  });
+  await sync.tick();
+  clock.ms += 60_000;
+  assert.equal((await sync.tick()).captured, "plain-chat");
+  assert.equal((await sync.status()).pages_queued, 0);
+  clock.ms += 60_000;
+  assert.equal((await sync.tick()).phase, "idle");
+  assert.deepEqual(pageCalls, []);
+  const stored = (await chrome.storage.local.get("cca.history.v1"))["cca.history.v1"];
+  assert.equal(stored.items["plain-chat"].pageCapture, undefined);
+});
+
+test("requestRealtimeSync auto-registers unknown valid UUID conversations when enabled", async () => {
+  const uuid = "68a1b2c3-d4e5-4f78-9012-3456789abcde";
+  const { sync, chrome, calls } = persistedSetup({
+    handler: (url) => {
+      if (url.includes(`/conversations/${uuid}`)) {
+        return fakeResponse(200, {
+          title: "Brand new live thread",
+          update_time: 1700000500,
+          current_node: "n1",
+          mapping: {
+            n1: {
+              id: "n1",
+              message: {
+                id: "m1",
+                author: { role: "user" },
+                content: { content_type: "text", parts: ["Hello"] },
+              },
+            },
+          },
+        });
+      }
+      return fakeResponse(404, {});
+    },
+  });
+  sync.requestRealtimeSync(uuid);
+  await flushAsync();
+  await flushAsync();
+  const stored = (await chrome.storage.local.get("cca.history.v1"))["cca.history.v1"];
+  assert.ok(stored.items[uuid], "valid UUID should be auto-registered");
+  assert.equal(stored.items[uuid].status, "done");
+  assert.equal(calls.some((c) => c.url.includes(`/conversations/${uuid}`)), true);
 });
 
 test("asset tasks remember their conversation and status exposes retry projections", async () => {

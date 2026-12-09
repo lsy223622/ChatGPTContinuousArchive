@@ -960,8 +960,24 @@ namespace CCA {
     private async queueRealtimeSync(conversationId: string): Promise<void> {
       const state = await this.load();
       if (state.pausedReason === "auth_required") return;
-      const item = state.items[conversationId];
-      if (item === undefined) return;
+      let item = state.items[conversationId];
+      if (item === undefined) {
+        if (!state.historyOptIn || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conversationId)) {
+          return;
+        }
+        item = {
+          id: conversationId,
+          updateTime: null,
+          capturedUpdateTime: null,
+          status: "queued",
+          attempts: 0,
+          title: null,
+          lastError: null,
+          notBefore: null,
+        };
+        state.items[conversationId] = item;
+        state.discoveredCount = Object.keys(state.items).length;
+      }
       const now = this.now();
       const recent = state.lastRealtimeRequestAt;
       // Only timestamps inside the throttle window matter; dropping the rest
@@ -1200,8 +1216,10 @@ namespace CCA {
       const lastRef = refs[refs.length - 1];
       next.firstVisibleMessageId = typeof firstRef === "string" ? firstRef.slice("chatgpt:".length) : undefined;
       next.lastVisibleMessageId = typeof lastRef === "string" ? lastRef.slice("chatgpt:".length) : undefined;
-      if (conversationId === undefined && this.env.capturePage) {
+      if (conversationId === undefined && this.env.capturePage && this.needsPageCapture(events)) {
         next.pageCapture = { status: "queued", attempts: 0, notBefore: null, reason: null };
+      } else if (conversationId === undefined) {
+        next.pageCapture = undefined;
       }
       next.lastError = null;
       next.notBefore = null;
@@ -1222,6 +1240,16 @@ namespace CCA {
       state.lastError = null;
       await this.save();
       return { ok: true, captured: next.id, done: state.doneCount };
+    }
+
+    private needsPageCapture(events: Envelope[]): boolean {
+      for (const event of events) {
+        if (event.event_type !== "message_observed" || !isRecord(event.payload)) continue;
+        if (typeof event.payload.text === "string" && /<(?:AsyncImage|AsyncImageGroup|ImageCollage)\b/i.test(event.payload.text)) {
+          return true;
+        }
+      }
+      return false;
     }
 
     private async captureQueuedPage(state: HistoryApiState, item: HistoryApiItem): Promise<Record<string, unknown>> {
