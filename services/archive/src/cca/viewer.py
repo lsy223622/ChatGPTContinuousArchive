@@ -444,6 +444,12 @@ class Viewer:
                 " ORDER BY observed_at DESC, id DESC LIMIT 1",
                 (conversation_id,),
             ).fetchone()
+            latest_provider_snapshot = connection.execute(
+                "SELECT * FROM snapshots WHERE conversation_id = ?"
+                " AND completeness = 'provider_history_api'"
+                " ORDER BY observed_at DESC, id DESC LIMIT 1",
+                (conversation_id,),
+            ).fetchone()
             provider_floor_row = connection.execute(
                 "SELECT MAX(observed_at) AS value FROM snapshots"
                 " WHERE conversation_id = ? AND source = 'history_api'",
@@ -542,8 +548,14 @@ class Viewer:
             for asset in assets
             if asset["id"] not in shown_assets
         ]
+        has_dom_only_message = any(message["source"] != "provider" for message in messages)
+        provenance_snapshot = (
+            latest_provider_snapshot
+            if latest_provider_snapshot is not None and not has_dom_only_message
+            else latest_snapshot
+        )
         provenance = self._provenance(
-            latest_snapshot, unverified_assets=any(
+            provenance_snapshot, unverified_assets=any(
                 asset["status"] != "verified_blob"
                 for asset in [*unlinked, *(asset for message in messages for asset in message["assets"])]
             )

@@ -140,7 +140,12 @@ class ReadableMarkdownRenderer:
             "ORDER BY observed_at DESC, id DESC LIMIT 1",
             (conversation_id,),
         )
-        snapshot_at = latest_snapshot["observed_at"] if latest_snapshot else None
+        latest_provider_snapshot = self.db.query_one(
+            "SELECT * FROM snapshots WHERE conversation_id = ? "
+            "AND completeness = 'provider_history_api' "
+            "ORDER BY observed_at DESC, id DESC LIMIT 1",
+            (conversation_id,),
+        )
         provider_floor_row = self.db.query_one(
             "SELECT MAX(observed_at) AS value FROM snapshots "
             "WHERE conversation_id = ? AND source = 'history_api'",
@@ -186,6 +191,14 @@ class ReadableMarkdownRenderer:
                 (node, version, finished, structure, assets_for_node, source)
             )
 
+        has_dom_only_message = any(source != "provider" for _, _, _, _, _, source in prepared)
+        provenance_snapshot = (
+            latest_provider_snapshot
+            if latest_provider_snapshot is not None and not has_dom_only_message
+            else latest_snapshot
+        )
+        snapshot_at = provenance_snapshot["observed_at"] if provenance_snapshot else None
+
         version_total = sum(len(items) for items in versions_by_node.values())
         multiline_versions = sum(
             1 for items in versions_by_node.values() if len(items) > 1
@@ -212,13 +225,13 @@ class ReadableMarkdownRenderer:
                 "本视图每条只显示最近完成版本，完整版本树请用 `--mode history`。"
             )
         lines.append("")
-        if latest_snapshot is not None:
+        if provenance_snapshot is not None:
             lines.append(
                 f"_最近快照：{escape_inline(snapshot_at or 'unknown')} · "
-                f"证据：{escape_inline(latest_snapshot['completeness'])}_"
+                f"证据：{escape_inline(provenance_snapshot['completeness'])}_"
             )
             try:
-                snapshot_warnings = json.loads(latest_snapshot["warnings_json"] or "[]")
+                snapshot_warnings = json.loads(provenance_snapshot["warnings_json"] or "[]")
             except (TypeError, ValueError):
                 snapshot_warnings = []
             incomplete_dom = any(
@@ -298,7 +311,7 @@ class ReadableMarkdownRenderer:
             "skipped_nodes": skipped_nodes,
             "multiline_nodes": multiline_versions,
             "asset_refs": len(assets),
-            "evidence": latest_snapshot["completeness"] if latest_snapshot else "unknown",
+            "evidence": provenance_snapshot["completeness"] if provenance_snapshot else "unknown",
             "selection_basis": "all_archived_nodes",
         }
 

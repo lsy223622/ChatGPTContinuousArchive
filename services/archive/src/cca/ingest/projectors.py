@@ -451,14 +451,19 @@ def apply_message_observed(
         # Raw events retain every intermediate state for full history.
         conn.execute(
             "UPDATE message_versions SET stream_state = ?, sequence = ?, "
-            "content_kind = ?, completeness = ?, "
+            "content_kind = CASE WHEN completeness = ? AND ? != ? THEN content_kind ELSE ? END, "
+            "completeness = CASE WHEN completeness = ? THEN completeness ELSE ? END, "
             "provider_created_at = COALESCE(?, provider_created_at), "
             "provider_updated_at = COALESCE(?, provider_updated_at) "
             "WHERE node_id = ? AND content_hash = ? AND observed_at <= ?",
             (
                 stream_state,
                 sequence,
+                PROVIDER_COMPLETENESS,
+                payload["completeness"],
+                PROVIDER_COMPLETENESS,
                 payload["content_kind"],
+                PROVIDER_COMPLETENESS,
                 payload["completeness"],
                 provider_created_at,
                 provider_updated_at,

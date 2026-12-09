@@ -698,6 +698,66 @@ class ViewerApiTests(ArchiveTestBase):
         self.assertIn("Second account chat", titles)
         self.assertIn("Viewer chat", titles)
 
+    def test_trailing_dom_echo_does_not_hide_provider_history_provenance(self) -> None:
+        conv_hist = self.factory.conversation_observed(
+            "conv-trailing-echo",
+            title="Provider Synced",
+            completeness="provider_history_api",
+            at="2026-10-25T00:00:01.000Z",
+            visible_message_refs=["m-echo"],
+        )
+        conv_hist["source"] = "history_api"
+        msg_hist = self.factory.message_observed(
+            "conv-trailing-echo",
+            "m-echo",
+            "Synced from provider",
+            completeness="provider_history_api",
+            at="2026-10-25T00:00:01.000Z",
+        )
+        msg_hist["source"] = "history_api"
+        conv_dom = self.factory.conversation_observed(
+            "conv-trailing-echo",
+            title="Provider Synced",
+            completeness="visible_dom_only",
+            at="2026-10-25T00:01:00.000Z",
+            visible_message_refs=["m-echo"],
+        )
+        conv_dom["source"] = "dom_live"
+        msg_dom = self.factory.message_observed(
+            "conv-trailing-echo",
+            "m-echo",
+            "Synced from provider",
+            completeness="visible_dom_only",
+            at="2026-10-25T00:01:00.000Z",
+        )
+        msg_dom["source"] = "dom_live"
+        self.post_events_results([conv_hist, msg_hist, conv_dom, msg_dom])
+        listing = self.get_json("/viewer/api/accounts/local/conversations", token=None)
+        conv_id = next(
+            row["id"] for row in listing["conversations"] if row["title"] == "Provider Synced"
+        )
+        payload = self.get_json(
+            "/viewer/api/accounts/local/conversations/" + conv_id, token=None
+        )
+        self.assertEqual("provider_history_api", payload["provenance"]["evidence"])
+        self.assertEqual([], payload["provenance"]["notes"])
+
+        # A genuinely new DOM-only message after the provider snapshot still surfaces DOM provenance.
+        msg_dom_new = self.factory.message_observed(
+            "conv-trailing-echo",
+            "m-dom-only",
+            "New unsynced DOM reply",
+            completeness="visible_dom_only",
+            at="2026-10-25T00:02:00.000Z",
+        )
+        msg_dom_new["source"] = "dom_live"
+        self.post_events_results([msg_dom_new])
+        payload2 = self.get_json(
+            "/viewer/api/accounts/local/conversations/" + conv_id, token=None
+        )
+        self.assertEqual("visible_dom_only", payload2["provenance"]["evidence"])
+        self.assertTrue(payload2["provenance"]["notes"])
+
 
 class ViewerReadmePathTests(ArchiveTestBase):
     """The viewer must work for a control root that has no accounts state yet."""
