@@ -111,6 +111,15 @@ class DeriveStructureTests(unittest.TestCase):
         self.assertEqual("button", button["component"])
         self.assertEqual([], button["options"]["prompt"])
 
+    def test_codeblock_keeps_nested_fences_and_literal_tags(self) -> None:
+        block, = derive_structure(
+            'Before\n<CodeBlock language="powershell">\n'
+            '  $x = "<box>"\n```\n</CodeBlock>\nAfter'
+        )
+        self.assertEqual(block["text"], 'Before\n\n````powershell\n  $x = "<box>"\n```\n````\n\nAfter')
+        literal = '```html\n<CodeBlock>literal</CodeBlock>\n```'
+        self.assertEqual(derive_structure(literal)[0]["text"], literal)
+
     def test_keeps_markdown_code_and_hard_breaks(self) -> None:
         text = "First  \nsecond `<box>`\n\n   ~~~html\n<box>literal</box>  \n   ~~~"
         self.assertEqual([{"kind": "markdown", "text": text}], derive_structure(text))

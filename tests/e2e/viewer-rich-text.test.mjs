@@ -172,6 +172,11 @@ test("Viewer preserves Markdown structure and renders math without network resou
     assetEvent({ conversationKey: "viewer-fixture", messageKey: "assistant-dom", assetKey: "assistant-dom:inline:12345678", displayName: "inline.png", mimeHint: null, byteSizeHint: null }),
     assetEvent({conversationKey:"viewer-fixture", messageKey:"assistant-dom", assetKey:"assistant-dom:asset:0", displayName:"inline.png", mimeHint:null, byteSizeHint:null}),
     messageEvent({conversationKey:"viewer-fixture", messageKey:"user-photo", role:"user", text:"这张示意图怎么画？"}),
+    messageEvent({
+      conversationKey: "viewer-fixture", messageKey: "tool-output",
+      text: "```text\n(120, 80)\n<<ImageDisplayed>>\n```",
+      extraPayload: {content_kind: "markdown", completeness: "provider_history_api", warnings: ["history_api_tool_output"]},
+    }),
     messageEvent({conversationKey:"viewer-fixture", messageKey:"user-long", role:"user", text:"请把这条比较长的消息排成自然宽度，空间不足时再换行。我希望它能使用对话区域的大半宽度。"}),
     messageEvent({
       conversationKey: "search-fixture", messageKey: "search-target",
@@ -209,6 +214,12 @@ test("Viewer preserves Markdown structure and renders math without network resou
   await page.locator(".conversation-item").filter({hasText: "Rich viewer fixture"}).click();
   const content = page.locator("article.message .content");
   await content.last().waitFor();
+  const analysis = page.locator("details.tool-group");
+  assert.equal(await analysis.locator("article").isVisible(), false);
+  await analysis.locator("summary").click();
+  assert.equal(await analysis.locator("pre code").innerText(), "(120, 80)\n");
+  assert.match(await analysis.innerText(), /图片未归档/);
+  await analysis.locator("summary").click();
   const markdown = content.filter({ hasText: "outer" });
   const dom = content.filter({ hasText: "Use npm test now" });
   assert.equal(await markdown.count(), 1);

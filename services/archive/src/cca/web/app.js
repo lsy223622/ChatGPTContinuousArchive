@@ -441,16 +441,18 @@
         options: block.options,
       }];
     }
+    var shownMarkup = new Set();
     for (var index = 0; index < controls.length; index += 1) {
       var control = controls[index] || {};
       var type = String(control.type || "unknown");
       if (control.unresolved === true) {
-        var rawControl = el("div", "widget-control");
-        rawControl.appendChild(
-          el("p", "widget-note", "该交互控件由动态脚本生成，无法离线还原；原始标记如下：")
-        );
+        var raw = String(control.raw || "");
+        if (shownMarkup.has(raw)) continue;
+        shownMarkup.add(raw);
+        var rawControl = el("details", "widget-control");
+        rawControl.appendChild(el("summary", "widget-note", "查看动态控件原文"));
         var rawPre = el("pre", "widget-raw");
-        rawPre.textContent = String(control.raw || "");
+        rawPre.textContent = raw;
         rawControl.appendChild(rawPre);
         box.appendChild(rawControl);
       } else if (type === "choice") {
@@ -1486,6 +1488,18 @@
       content.appendChild(el("p", "plain-text", message.text));
     } else if (message.text) {
       renderMarkdown(content, message.text);
+    }
+    if (message.tool_kind === "output") {
+      var imageAsset = assets.some(function (asset) { return /^image\//i.test(asset.mime || ""); });
+      content.querySelectorAll("pre > code.language-text").forEach(function (code) {
+        var output = code.textContent;
+        var cleaned = output.replace(/^<<ImageDisplayed>>[ \t]*$/gm, "");
+        if (cleaned === output) return;
+        var pre = code.parentElement;
+        if (!imageAsset) pre.after(el("p", "widget-note", "工具输出的图片未归档"));
+        if (cleaned.trim()) code.textContent = cleaned.trimEnd() + "\n";
+        else pre.remove();
+      });
     }
     body.appendChild(content);
 

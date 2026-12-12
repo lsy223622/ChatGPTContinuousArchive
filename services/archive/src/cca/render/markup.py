@@ -200,7 +200,7 @@ _MARKUP_TOKEN_RE = re.compile(
     r"|^(?P<indented> {4}|\t)[^\n]*(?:\n|$)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
     r"|(?P<pua>\ue200[^\ue201]+\ue201)"
-    r"|<(?:svg|box|row|grid|form|WritingBlock|AsyncImageGroup|list|card|callout|progress|tabs)(?=[\s/>])",
+    r"|<(?:svg|box|row|grid|form|CodeBlock|WritingBlock|AsyncImageGroup|list|card|callout|progress|tabs)(?=[\s/>])",
     re.IGNORECASE | re.MULTILINE,
 )
 _TICK_RUN_RE = re.compile(r"`+")
@@ -1284,6 +1284,21 @@ def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, 
                 else:
                     blocks.append({"kind": "unsupported", "component": "svg_size_limit"})
                 index = match.end()
+                continue
+        if token.group().lower() == "<codeblock":
+            opening = _tag_html(text[index:])
+            inner_start = index + len(opening)
+            close = re.compile(r"</CodeBlock\s*>", re.IGNORECASE).search(text, inner_start)
+            if close:
+                language = _attrs(opening).get("language", "")
+                if not re.fullmatch(r"[a-zA-Z0-9_+#.-]{1,64}", language):
+                    language = ""
+                code = text[inner_start:close.start()].strip("\n")
+                # Keep embedded Markdown fences inside the literal code.
+                width = max((len(run[0]) for run in _TICK_RUN_RE.finditer(code)), default=0)
+                delimiter = "`" * max(3, width + 1)
+                buffer.append(f"\n{delimiter}{language}\n{code}\n{delimiter}\n")
+                index = close.end()
                 continue
         if token.group().lower().startswith("<writingblock"):
             opening = _tag_html(text[index:])
