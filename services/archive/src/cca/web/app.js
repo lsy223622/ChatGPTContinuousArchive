@@ -846,6 +846,45 @@
     }
   }
 
+  // Local 24-unit line icons. Only these constant paths enter the SVG.
+  var iconPaths = {
+    "arrow-down": "M12 3v17m-7-7 7 7 7-7",
+    "arrow-down-up": "M7 3v18m-5-5 5 5 5-5M17 21V3m-5 5 5-5 5 5",
+    "arrow-right": "M3 12h18m-7-7 7 7-7 7",
+    "arrow-up-right": "M5 19 19 5H6m13 0v13",
+    server: "M3 3h18v7H3zM3 14h18v7H3zM6 6.5h1m-1 11h1",
+    monitor: "M2 3h20v14H2zM12 17v4m-5 0h10",
+    "monitor-smartphone": "M11 17H2V4h19v4M8 17v4m-3 0h6m3-10h8v11h-8zM18 19h.1",
+    database: "M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0v12c0 5 18 5 18 0V6M3 12c0 5 18 5 18 0",
+    globe: "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20",
+    eye: "M1 12Q12-3 23 12 12 27 1 12ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+    "chart-column": "M3 3v18h18M8 16v-5m5 5V5m5 11V8",
+    "chart-no-axes-column": "M5 20v-8m7 8V4m7 16V9",
+    "calendar-days": "M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M7 14h.2m4.8 0h.2m4.8 0h.2M7 17h.2m4.8 0h.2",
+    "file-text": "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6",
+    "file-code": "M5 2h9l5 5v15H5zM14 2v6h5M10 12l-2 2 2 2m4-4 2 2-2 2",
+    "file-pen-line": "M19 9V7l-5-5H4v20h9M14 2v6h5M8 17h3l11-11-3-3-11 11z",
+    files: "M8 2h10l3 3v12H8zM4 7v15h12",
+    folder: "M2 5h7l2 2h11v13H2z",
+    "folder-open": "M2 19V4h7l2 3h9v2M2 19l4-8h17l-4 8z",
+    "refresh-cw": "M21 10A9 9 0 0 0 5 6L3 9m0-6v6h6M3 14a9 9 0 0 0 16 4l2-3m0 6v-6h-6",
+    blocks: "M3 4h7v7H3zM14 3h7v7h-7zM3 15h7v6H3zM14 14h7v7h-7z",
+    "book-open": "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
+    "list-checks": "M2 6l2 2 4-5m3 3h11M2 16l2 2 4-5m3 3h11",
+    archive: "M2 3h20v5H2zM4 8v13h16V8M9 12h6",
+    "settings-2": "M3 7h4m6 0h8M7 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 17h8m6 0h4M11 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+    layers: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+    menu: "M3 6h18M3 12h18M3 18h18",
+    circle: "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0",
+    check: "M4 12l5 5 11-11",
+    plus: "M12 4v16M4 12h16"
+  };
+  iconPaths.settings = iconPaths["settings-2"];
+  iconPaths["book-open-text"] = iconPaths["book-open"] + "M5 9l4 1m-4 3 4 1";
+  iconPaths["check-circle-2"] = iconPaths.circle + "M7 12l3 3 7-7";
+  iconPaths["check-circle-filled"] = iconPaths["check-circle-2"];
+  iconPaths["minus-circle"] = iconPaths.circle + "M7 12h10";
+
   function renderLayout(container, block, images) {
     var collage = collageChildren(block);
     var component = collage ? "imagecollage" : block.component;
@@ -908,6 +947,7 @@
     if (component === "icon" && options.name === "square-round-corner" &&
         !block.children?.some(function (child) { return child.kind === "svg"; })) return;
     var layoutTags = {spacer:"span", box:"div", row:"div", column:"div", grid:"div", "grid-item":"div",
+      table:"table", "table-row":"tr", "table-cell":"td",
       card:"div", callout:"div", tab:"div",
       text:"div", title:"div", caption:"div", label:"div", badge:"span", icon:"span", divider:"hr",
       asyncimage:"div", asyncimagegroup:"div", imagecollage:"div", br:"br",
@@ -1023,10 +1063,19 @@
       if (picture && ["cover","contain","fill","scale-down","none"].includes(options.fit)) picture.style.objectFit = options.fit;
       if (picture && /^(?:\d{1,3}(?:\.\d+)?%) (?:\d{1,3}(?:\.\d+)?%)$/.test(options.position || "")) picture.style.objectPosition = options.position;
     } else if (component === "icon") {
-      var glyphs = {layers:"▱", menu:"≡", "arrow-up-right":"↗", "square-round-corner":"▢", circle:"●", check:"✓", plus:"+"};
       var svg = Array.isArray(block.children) && block.children.find(function (child) { return child.kind === "svg"; });
       if (svg) sanitizeMarkup(String(svg.markup || ""), node);
-      else node.textContent = typeof glyphs[options.name] === "string" ? glyphs[options.name] : "◦";
+      else if (typeof iconPaths[options.name] === "string") {
+        var drawing = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        var path = document.createElementNS(drawing.namespaceURI, "path");
+        drawing.classList.add("gen-symbol");
+        drawing.setAttribute("viewBox", "0 0 24 24");
+        path.setAttribute("d", iconPaths[options.name]);
+        drawing.appendChild(path);
+        node.appendChild(drawing);
+        if (options.color === "success") node.style.color = "var(--mint-ink)";
+        if (options.color === "tertiary") node.style.color = "var(--text-faint)";
+      } else node.remove();
       node.setAttribute("aria-hidden", "true");
     } else if (["title", "text", "caption", "label", "badge"].includes(component)) {
       for (var child of Array.isArray(block.children) ? block.children : []) {

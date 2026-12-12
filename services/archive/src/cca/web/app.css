@@ -473,6 +473,7 @@ input[type="search"]::placeholder { color: var(--text-faint); }
   display: block;
   overflow-x: auto;
 }
+.content table.gen-layout { display: table; width: 100%; table-layout: fixed; margin: 0; }
 .content th, .content td {
   border: 1px solid var(--border);
   padding: 5px 9px;
@@ -853,6 +854,9 @@ input[type="search"]::placeholder { color: var(--text-faint); }
 }
 
 .content [data-layout="icon"] { display: inline-flex; flex: none; width: max-content; align-items: center; justify-content: center; }
+.content [data-layout="icon"] > svg.gen-symbol {
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
 .content [data-layout="icon"] > svg { display: block; width: 1em; height: 1em; max-width: none; }
 .content [data-layout="grid-item"] > [data-layout="box"]:only-child { flex: 1; }
 

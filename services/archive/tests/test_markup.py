@@ -208,6 +208,23 @@ After"""
         self.assertEqual(card["children"][0]["options"]["height"], "1")
         self.assertEqual([b["options"]["width"] for b in card["children"]], ["36%", "13.3333%"])
 
+    def test_index_conditions_omit_trailing_connector(self) -> None:
+        box, = derive_structure(
+            '<box>{#each ["A","B"] as part,i}<text>{part}</text>'
+            '{#if i!==1}<icon name="arrow-down"/>{/if}{/each}</box>'
+        )
+        self.assertEqual([c["component"] for c in box["children"]], ["text", "icon", "text"])
+
+    def test_layout_table_preserves_cells(self) -> None:
+        box, = derive_structure(
+            '<box><table><table-row><table-cell width="30%">**Role**</table-cell>'
+            '<table-cell>Access</table-cell></table-row></table></box>'
+        )
+        first, second = box["children"][0]["children"][0]["children"]
+        self.assertEqual(first["options"]["width"], "30%")
+        self.assertEqual(first["children"][0]["text"], "**Role**")
+        self.assertEqual(second["children"][0]["text"], "Access")
+
     def test_grid_expands_scalar_rows_and_svg_coordinates(self) -> None:
         grid, = derive_structure(
             '<grid columns={2}><grid-item>{#each ["A","B"] as item}'

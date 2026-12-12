@@ -219,6 +219,11 @@ def expand_svg_templates(markup: str) -> str:
             elif isinstance(item, str) and "<radio" in body:
                 template = body.replace("value={" + variable + "}", 'value="' + html_escape(item) + '"')
             if index_name:
+                # Resolve separators against the current row, before inserting any labels.
+                template = re.sub(
+                    rf"\{{#if\s+{re.escape(index_name)}\s*!==\s*(\d{{1,6}})\s*\}}(.*?)\{{/if\}}",
+                    lambda cond: cond[2] if index != int(cond[1]) else "", template, flags=re.S,
+                )
                 template = _PLACEHOLDER_RE.sub(
                     lambda m: _resolve_placeholder(m, index_name, index), template,
                 )
@@ -886,6 +891,7 @@ def _parse_widget(
 
 
 _LAYOUT_NAMES = frozenset({
+    "table", "table-row", "table-cell",
     "box", "form", "row", "column", "grid", "grid-item", "text", "title", "caption",
     "icon", "spacer", "divider", "asyncimage", "asyncimagegroup", "br", "col", "badge", "svg", "list", "list-item",
     "label", "radio-group", "radio", "checkbox", "button", "input",
