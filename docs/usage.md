@@ -110,3 +110,7 @@ npm run test:e2e
 # Build the Windows desktop app (requires VS C++ x64 tools, Windows SDK, PyInstaller)
 ./scripts/build-gui.ps1
 ```
+
+## Release builds
+
+Pushing a stable version tag such as `v1.2.3` runs the Release workflow. It tests and publishes the Windows x64 desktop bundle, the production Chromium extension and SHA-256 checksums to GitHub Releases. The extension version comes from the tag. Unzip the extension before choosing **Load unpacked**.
