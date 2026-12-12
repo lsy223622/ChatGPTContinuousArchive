@@ -773,6 +773,7 @@ input[type="search"]::placeholder { color: var(--text-faint); }
 .content .gen-layout { min-width: 0; max-width: 100%; }
 .content [data-layout="box"], .content [data-layout="column"],
 .content [data-layout="grid-item"] { display: flex; flex-direction: column; }
+.content [data-layout="box"].gen-icon-label { flex-direction: row; gap: 0.35em; align-items: center; }
 .content [data-layout="spacer"] { flex: 1; }
 .content [data-layout="row"] { display: flex; align-items: flex-start; flex-wrap: nowrap; }
 .content [data-layout="grid"] { display: grid; grid-template-columns: repeat(var(--gen-columns, 2), minmax(0, 1fr)); }
@@ -803,10 +804,32 @@ input[type="search"]::placeholder { color: var(--text-faint); }
 .content .gen-secondary { opacity: 0.75; }
 .content [data-layout="label"] { color: var(--text-muted); font-size: 0.88em; }
 .content [data-layout="badge"] {
-  background: var(--bg-code);
+  background: color-mix(in srgb, currentColor 9%, transparent);
   border-radius: 999px;
   padding: 0.12rem 0.45rem;
   font-size: 0.78em;
+}
+.widget-control .gen-local-choice input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 50%;
+}
+.widget-control .gen-local-choice input[type="checkbox"]:checked {
+  background: var(--text);
+  border-color: var(--text);
+}
+.widget-control .gen-local-choice input[type="checkbox"]:checked::after {
+  content: "";
+  width: 0.28rem;
+  height: 0.55rem;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.06rem) rotate(45deg);
+}
+@media (forced-colors: active) {
+  .widget-control .gen-local-choice input[type="checkbox"] { appearance: auto; }
 }
 .gen-local-group { display: flex; flex-direction: column; gap: 0.45rem; }
 .gen-local-group[data-direction="row"] { flex-direction: row; flex-wrap: wrap; gap: 0.45rem 0.9rem; }
@@ -884,6 +907,7 @@ input[type="search"]::placeholder { color: var(--text-faint); }
 .content [data-layout="grid-item"] > [data-layout="box"]:only-child { flex: 1; }
 
 @media (prefers-color-scheme: dark) {
+  .content [data-surface="surface-secondary"] > [data-surface="surface"] { background: #303030; }
   :root {
     color-scheme: dark;
     --shell: #171717;

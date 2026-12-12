@@ -46,6 +46,8 @@ test("Viewer preserves Markdown structure and renders math without network resou
         '<box><title>Features</title>{#each groups as g}{#each g.items as it}',
         '<checkbox checked={selected.includes(it[0])}>{it[1]}</checkbox>{/each}{/each}</box>',
         "",
+        '<box align="center"><icon name="monitor"/> Inline label</box>',
+        '<box align="center"><icon name="database"/><text>Stacked label</text></box>',
         '<list marker="number" connector="solid" gap={2}>',
         "  <list-item>",
         "    **Structured step**",
@@ -286,6 +288,11 @@ test("Viewer preserves Markdown structure and renders math without network resou
   assert.equal(await markdown.getByText("DIL.useState", {exact:false}).count(), 0);
   assert.equal(await markdown.locator(".widget-raw").count(), 0);
   const email = markdown.getByRole("checkbox", {name: /Email/});
+  assert.equal(await email.evaluate(x => getComputedStyle(x).borderRadius), "50%");
+  for (const [label, direction] of [["Inline label", "row"], ["Stacked label", "column"]]) {
+    const box = markdown.locator('[data-layout="box"]').filter({hasText: label});
+    assert.equal(await box.evaluate(x => getComputedStyle(x).flexDirection), direction);
+  }
   assert.ok(await email.isChecked());
   await markdown.getByRole("checkbox", {name: /RSS/}).check();
   assert.equal(await markdown.locator(".widget-question > .group-count").first().textContent(), "已选 2 / 2");

@@ -917,7 +917,7 @@
     "chart-no-axes-column": "M5 20v-8m7 8V4m7 16V9",
     "calendar-days": "M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M7 14h.2m4.8 0h.2m4.8 0h.2M7 17h.2m4.8 0h.2",
     "file-text": "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6",
-    "file-code": "M5 2h9l5 5v15H5zM14 2v6h5M10 12l-2 2 2 2m4-4 2 2-2 2",
+    "file-code": "M6 8l-4 4 4 4m12-8 4 4-4 4M14 7l-4 10",
     "file-pen-line": "M19 9V7l-5-5H4v20h9M14 2v6h5M8 17h3l11-11-3-3-11 11z",
     files: "M8 2h10l3 3v12H8zM4 7v15h12",
     folder: "M2 5h7l2 2h11v13H2z",
@@ -934,7 +934,8 @@
     check: "M4 12l5 5 11-11",
     plus: "M12 4v16M4 12h16"
   };
-  iconPaths.settings = iconPaths["settings-2"];
+  iconPaths.settings = "M10 2h4l1 2.5 2 .9 2.5-.4 2 3.5-1.7 2v3l1.7 2-2 3.5-2.5-.4-2 .9L14 22h-4l-1-2.5-2-.9-2.5.4-2-3.5 1.7-2v-3l-1.7-2 2-3.5 2.5.4 2-.9zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0";
+  iconPaths["check-circle"] = iconPaths.circle + iconPaths.check;
   iconPaths["book-open-text"] = iconPaths["book-open"] + "M5 9l4 1m-4 3 4 1";
   iconPaths["check-circle-2"] = iconPaths.circle + "M7 12l3 3 7-7";
   iconPaths["check-circle-filled"] = iconPaths["check-circle-2"];
@@ -1104,6 +1105,12 @@
     if (["start","center","end","stretch"].includes(options.align)) node.style.alignItems = options.align;
     if (["start","center","end"].includes(options.justify)) node.style.justifyContent = options.justify;
     if (options.justify === "between") node.style.justifyContent = "space-between";
+    // An unwrapped label shares the icon's line. A separate <text> is a stacked child.
+    if (component === "box" && !options.direction && block.children?.length === 2 &&
+        block.children[0].component === "icon" && ["markdown", "paragraph"].includes(block.children[1].kind)) {
+      node.classList.add("gen-icon-label");
+      if (options.align === "center" && !options.justify) node.style.justifyContent = "center";
+    }
     if (options.direction === "row") node.style.flexDirection = "row";
     if (options.flex === "1") node.style.flex = "1 1 0";
     if (["wrap", "nowrap", "wrap-reverse"].includes(options.wrap)) node.style.flexWrap = options.wrap;
