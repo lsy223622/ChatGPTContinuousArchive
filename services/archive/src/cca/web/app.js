@@ -184,7 +184,8 @@
     return SVG_ATTR_ALIASES[lower] || lower;
   }
 
-  function appendSanitized(node, parent) {
+  var svgSequence = 0;
+  function appendSanitized(node, parent, prefix) {
     if (node.nodeType === 3) {
       var textValue = String(node.nodeValue || "");
       // Template placeholders ({a.x}, {#each …}) inside an SVG cannot be
@@ -220,17 +221,23 @@
       var wrapper = node.firstChild;
       while (wrapper) {
         var next = wrapper.nextSibling;
-        appendSanitized(wrapper, parent);
+        appendSanitized(wrapper, parent, prefix);
         wrapper = next;
       }
       return;
     }
+    if (name === "svg") prefix = "cca-svg-" + (++svgSequence) + "-";
     var attrIndex;
     for (attrIndex = 0; attrIndex < node.attributes.length; attrIndex += 1) {
       var attr = node.attributes[attrIndex];
       var rawName = String(attr.name || "");
       var normalizedName = normalizeSvgAttrName(rawName);
       var attrKey = normalizedName.toLowerCase();
+      if (prefix && attrKey === "id" && /^(?:lineargradient|radialgradient|clippath|mask|marker)$/.test(name)
+          && /^[\w:.-]+$/.test(attr.value)) {
+        target.id = prefix + attr.value;
+        continue;
+      }
       if (attrKey.indexOf("on") === 0 || !SAFE_ATTRS[attrKey]) { continue; }
       if (attrKey === "href") {
         var permitted = target.namespaceURI === SVG_NS
@@ -239,7 +246,8 @@
         if (!permitted) continue;
       }
       if (/url\s*\(/i.test(attr.value) && !/^url\(#[\w:.-]+\)$/.test(attr.value)) continue;
-      target.setAttribute(normalizedName, attr.value);
+      target.setAttribute(normalizedName, prefix && /^url\(#/.test(attr.value)
+        ? attr.value.replace("url(#", "url(#" + prefix) : attr.value);
     }
     if (name === "a") {
       var href = target.getAttribute("href");
@@ -257,7 +265,7 @@
     var child = node.firstChild;
     while (child) {
       var nextChild = child.nextSibling;
-      appendSanitized(child, target);
+      appendSanitized(child, target, prefix);
       child = nextChild;
     }
   }
@@ -814,7 +822,7 @@
       button.disabled = options.disabled === true;
       button.onclick = function () { block.activate(); };
       if (press) {
-        button.setAttribute("aria-expanded", String(block.children.length > 1));
+        if (block.expandable) button.setAttribute("aria-expanded", String(block.expanded));
         renderLayout(button, {component:"box", options:options, children:block.children}, images);
       } else button.textContent = controlText(block);
       container.appendChild(button);
@@ -1171,6 +1179,7 @@
     }
     if (/^[1-9]\d{0,2}:[1-9]\d{0,2}$/.test(options.aspectRatio || "")) node.style.aspectRatio = options.aspectRatio.replace(":", " / ");
     if (options.tabularNums === true) node.classList.add("gen-tabular");
+    if (options.lineThrough === true) node.style.textDecoration = "line-through";
     if (options.weight === "medium") node.style.fontWeight = "500";
     if (options.weight === "semibold") node.style.fontWeight = "600";
     if (options.weight === "bold") node.style.fontWeight = "700";

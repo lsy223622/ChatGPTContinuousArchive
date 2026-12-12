@@ -58,6 +58,16 @@ test("Viewer preserves Markdown structure and renders math without network resou
         '<box>{#each days as day,i}<pressable onClick={()=>setOpen(open===day.id?"":day.id)}>',
         '<text>Plan {day.id}</text>{#if open===day.id}{#each day.tasks as task}<text>{task}</text>{/each}{/if}',
         '</pressable>{#if i<days.length-1}<divider/>{/if}{/each}</box>',
+        '{@body const stages=[{n:"New"},{n:"Final"}]}',
+        '{@body const [stage,setStage]=DIL.useState(0)}',
+        '{@body const [other,setOther]=DIL.useState(false)}',
+        '{@body const current=stages[stage]}',
+        '<box><pressable onClick={()=>setStage(x=>Math.min(x+1,1))}><text>Advance</text></pressable>',
+        '<svg viewBox="0 0 20 20"><defs><radialGradient id="sun"><stop offset="0%" stopColor="#fff"/></radialGradient></defs>',
+        '{#if stage===0}<circle r="5" fill="url(#sun)"/>{:else}<rect width="9" height="9"/>{/if}</svg>',
+        '<text>{current.n}</text></box>',
+        '<box><segmented-control options={[{"label":"Restart","value":"Y"}]} value={other?"Y":"N"} onChange={v=>{setOther(v==="Y");setStage(0)}}/>',
+        '{#if other}<text>Restarted</text>{:else}<text>Original</text>{/if}</box>',
         '<list marker="number" connector="solid" gap={2}>',
         "  <list-item>",
         "    **Structured step**",
@@ -304,6 +314,33 @@ test("Viewer preserves Markdown structure and renders math without network resou
   assert.equal(await markdown.getByText("First task").count(), 0);
   assert.equal(await markdown.getByText("Second task").count(), 1);
   assert.equal(await markdown.locator(".gen-live hr").count(), 1);
+  const diagram = markdown.locator(".gen-live").filter({hasText:"Advance"});
+  const gradient = await diagram.locator("radialGradient").getAttribute("id");
+  assert.match(gradient, /^cca-svg-\d+-sun$/);
+  assert.equal(await diagram.locator("circle").getAttribute("fill"), "url(#" + gradient + ")");
+  await diagram.getByText("Advance").click();
+  assert.equal(await diagram.locator("rect").count(), 1);
+  assert.equal(await diagram.getByText("Final").count(), 1);
+  await diagram.getByRole("button", {name:"Restart"}).click();
+  assert.equal(await diagram.locator("circle").count(), 1);
+  assert.equal(await diagram.getByText("Restarted").count(), 1);
+  assert.equal(await diagram.getByText("Original").count(), 0);
+  const rejected = await page.evaluate(() => {
+    const samples = ["window.location", "items.constructor", "items.map(x=>x.constructor)", "Math.random()"];
+    return samples.map(source => {
+      const model = {
+        runtime: {data:{items:[1]}, states:[], computed:{value:source}},
+        component:"box", children:[],
+      };
+      try {
+        window.ccaLiveLayout(document.createElement("div"), model, () => {});
+        return false;
+      } catch (error) {
+        return error.message === "Unsupported GenUI expression";
+      }
+    });
+  });
+  assert.deepEqual(rejected, [true, true, true, true]);
   const email = markdown.getByRole("checkbox", {name: /Email/});
   assert.equal(await email.evaluate(x => getComputedStyle(x).borderRadius), "50%");
   for (const [label, direction] of [["Inline label", "row"], ["Stacked label", "column"]]) {

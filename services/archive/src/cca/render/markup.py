@@ -245,7 +245,7 @@ def expand_svg_templates(markup: str) -> str:
 _MARKUP_TOKEN_RE = re.compile(
     r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*(?:\n|$)"
     r"|^(?P<indented> {4}|\t)[^\n]*(?:\n|$)"
-    r"|(?P<numeric>\{@body\s+const\s+\[\w+,\s*\w+\]\s*=\s*DIL\.useState\(\d+\)\})"
+    r"|(?P<state>\{@body\s+const\s+\[\w+,\s*\w+\]\s*=\s*DIL\.useState\((?:\d+|\"\d+\")\)\})"
     r"|(?P<collection>\{@body\s+const\s+\w+\s*=\s*\[\s*\{)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
     r"|(?P<pua>\ue200[^\ue201]+\ue201)"
@@ -1253,7 +1253,7 @@ def _layout_control_options(
 
 
 _LIVE_TAG_RE = re.compile(
-    _LAYOUT_TAG_RE.pattern + r"|\{([#/])(each|if)\b([^{}]*)\}", re.IGNORECASE,
+    _LAYOUT_TAG_RE.pattern + r"|\{([#/:])(each|if|else)\b([^{}]*)\}", re.IGNORECASE,
 )
 _LIVE_PROPS = _LAYOUT_PROPS | {"onClick", "onChange", "checked", "disabled", "options", "lineThrough"}
 
@@ -1281,7 +1281,11 @@ def _layout_tree(
             return None
         if live and match[3]:
             cursor = match.end()
-            if match[3] == "/":
+            if match[3] == ":":
+                if stack[-1].get("component") != "if":
+                    return None
+                stack[-1]["otherwise"] = len(stack[-1]["children"])
+            elif match[3] == "/":
                 if len(stack) < 2 or stack.pop()["component"] != match[4]:
                     return None
             else:
@@ -1300,7 +1304,12 @@ def _layout_tree(
             svg = _SVG_RE.match(region, match.start())
             if svg is None:
                 return None
-            stack[-1]["children"].append({"kind": "svg", "markup": normalize_svg_markup(svg.group())})
+            if live:
+                # Only normalize tags. An equality test in a branch is not an SVG attribute.
+                markup = re.sub(r"<[^>]+>", lambda tag: normalize_svg_markup(tag[0]), expand_svg_templates(svg.group()))
+            else:
+                markup = normalize_svg_markup(svg.group())
+            stack[-1]["children"].append({"kind": "svg", "markup": markup})
             cursor = svg.end()
             continue
         if match.group(1):
@@ -1411,7 +1420,7 @@ def _collection_widget(source: str) -> tuple[dict[str, Any], int] | None:
 _LIVE_STATE = re.compile(
     r"\{@body\s+const\s+\[(\w+),\s*(\w+)\]\s*=\s*DIL\.useState\(([^\n]+?)\)\}\s*"
 )
-_LIVE_CONST = re.compile(r"\{@body\s+const\s+(\w+)\s*=\s*([^\n{}]+)\}\s*")
+_LIVE_CONST = re.compile(r"\{@body\s+const\s+(\w+)\s*=\s*([^\n]+?)\}\s*(?=\{@body|<box\b)")
 
 
 def _live_layout(source: str) -> tuple[dict[str, Any], int] | None:
@@ -1425,13 +1434,21 @@ def _live_layout(source: str) -> tuple[dict[str, Any], int] | None:
         except (ValueError, RecursionError):
             return None
         start = initial.end()
-    state = _LIVE_STATE.match(source, start)
-    if not state:
+    states = []
+    while state := _LIVE_STATE.match(source, start):
+        states.append({"name": state[1], "setter": state[2], "initial": state[3]})
+        start = state.end()
+    if not states:
         return None
-    start = state.end()
     computed = {}
     while derived := _LIVE_CONST.match(source, start):
-        computed[derived[1]] = derived[2]
+        value = derived[2]
+        if value.startswith("[{"):
+            try:
+                value = _object_literal(re.sub(r"\x60[^\x60]*\x60", lambda m: json.dumps(m[0]), value))
+            except (ValueError, RecursionError):
+                return None
+        computed[derived[1]] = value
         start = derived.end()
     if not source.startswith("<box", start):
         return None
@@ -1439,14 +1456,24 @@ def _live_layout(source: str) -> tuple[dict[str, Any], int] | None:
     if not end:
         return None
     region = source[start:end]
-    if ("<svg" in region or "GenUI.issueNewTurn" in region or
+    if ("GenUI.issueNewTurn" in region or
             not re.search(r"<(?:segmented-control|pressable|checkbox)\b", region)):
         return None
     tree = _layout_tree(region, None, live=True)
     if tree is None:
         return None
-    tree["runtime"] = {"data": data, "state": state[1], "setter": state[2],
-                       "initial": state[3], "computed": computed}
+    # Adjacent panels can share state, including setters used by only one panel.
+    while panel := re.match(r"\s*<box\b", source[end:]):
+        offset = end + panel[0].index("<")
+        limit = _balanced_layout_end(source, offset)
+        if not limit or not any(re.search(rf"\b{s['setter']}\b", source[offset:limit]) for s in states):
+            break
+        sibling = _layout_tree(source[offset:limit], None, live=True)
+        if sibling is None:
+            break
+        tree = {"kind": "layout", "component": "box", "options": {"gap": 3}, "children": [tree, sibling]}
+        end = limit
+    tree["runtime"] = {"data": data, "states": states, "computed": computed}
     return tree, end
 
 
@@ -1501,7 +1528,7 @@ def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, 
             buffer.append(text[index:end])
             index = end
             continue
-        if token.group("collection") or token.group("numeric"):
+        if token.group("collection") or token.group("state"):
             source = text[index:index + MAX_SVG_MARKUP]
             collection = _collection_widget(source) or _live_layout(source)
             if collection:

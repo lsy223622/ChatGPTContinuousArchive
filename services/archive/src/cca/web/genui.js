@@ -1,13 +1,13 @@
 // Evaluate archived DIL expressions over data only. No host objects or callable properties.
 (function () {
   "use strict";
-  const priority = new Map([["===",1],["!==",1],["<",1],[">",1],["+",2],["-",2],["*",3],["/",3]]);
+  const priority = new Map([["&&",1],["===",2],["!==",2],["<",2],[">",2],["+",3],["-",3],["*",4],["/",4]]);
   function requireValue(ok) {
     if (!ok) throw new Error("Unsupported GenUI expression");
   }
 
   function compile(source) {
-    const lex = /\s*("(?:[^"\\]|\\.)*"|`[^`]*`|\d+(?:\.\d+)?|[a-zA-Z_]\w*|===|!==|=>|\.\.\.|\S)/gy;
+    const lex = /\s*("(?:[^"\\]|\\.)*"|`[^`]*`|\d+(?:\.\d+)?|[a-zA-Z_]\w*|===|!==|&&|=>|\.\.\.|\S)/gy;
     const tokens = [];
     source = source.trim();
     while (lex.lastIndex < source.length) {
@@ -44,6 +44,12 @@
       }
       if (take("[")) {
         if (take("]")) return () => [];
+        if (tokens[pos] !== "...") {
+          const entries = [];
+          do { entries.push(expression()); } while (take(","));
+          expect("]");
+          return env => entries.map(entry => scalar(entry(env)));
+        }
         expect("...");
         const base = expression();
         expect(",");
@@ -68,10 +74,12 @@
       }
       const id = name();
       if (id === "Math") {
-        expect("."); expect("round"); expect("(");
-        const value = expression();
-        expect(")");
-        return env => Math.round(scalar(value(env)));
+        expect(".");
+        const fn = new Map([["round", Math.round], ["min", Math.min], ["max", Math.max]]).get(name());
+        requireValue(fn);
+        expect("(");
+        const values = args();
+        return env => fn(...values.map(f => scalar(f(env))));
       }
       if ((id === "Number" || id === "String") && take("(")) {
         const value = expression();
@@ -117,7 +125,8 @@
           if (!(priority.get(op) > level)) break;
           pos++;
           const right = expression(priority.get(op));
-          value = env => binary(op,scalar(left(env)),scalar(right(env)));
+          value = op === "&&" ? env => scalar(left(env)) && scalar(right(env))
+            : env => binary(op,scalar(left(env)),scalar(right(env)));
         }
       }
       if (!level && take("?")) {
@@ -177,22 +186,48 @@
       if (!expressions.has(source)) expressions.set(source,compile(source));
       return expressions.get(source)(env);
     }
+    const setters = new Map(spec.states.map(s => [s.setter,s.name]));
     function action(handler,env) {
-      const match = /^(?:\(\s*(\w*)\s*\)|(\w+))\s*=>\s*(\w+(?:\.\w+)?)\(([\s\S]*)\)$/.exec(handler);
-      const target = match ? match[3] : handler;
-      requireValue(target === spec.setter || target === "GenUI.copy");
+      const match = /^(?:\(\s*(\w*)\s*\)|(\w+))\s*=>\s*([\s\S]+)$/.exec(handler);
+      const body = match ? match[3] : handler;
+      const calls = body.startsWith("{") && body.endsWith("}")
+        ? body.slice(1,-1).split(";").map(s => s.trim()).filter(Boolean) : [body];
+      const updates = calls.map(call => {
+        const parts = /^(\w+(?:\.\w+)?)\(([\s\S]*)\)$/.exec(call);
+        const target = parts ? parts[1] : call;
+        requireValue(setters.has(target) || (target === "GenUI.copy" && calls.length === 1));
+        return {target, argument:parts?.[2]};
+      });
       return input => {
         env.get(budget).left = 10000;
         const scope = new Map(env);
         if (match) scope.set(match[1] || match[2],input);
-        let next = match ? read(match[4],scope) : input;
-        if (target === "GenUI.copy") {
-          navigator.clipboard.writeText(String(scalar(next))).catch(() => {});
-          return;
+        const state = new Map(spec.states.map(s => [s.name,env.get(s.name)]));
+        for (const {target,argument} of updates) {
+          let next = argument ? read(argument,scope) : input;
+          if (target === "GenUI.copy") {
+            navigator.clipboard.writeText(String(scalar(next))).catch(() => {});
+            return;
+          }
+          const name = setters.get(target);
+          if (typeof next === "function") next = next(state.get(name));
+          state.set(name,Array.isArray(next) ? next.map(scalar) : scalar(next));
         }
-        if (typeof next === "function") next = next(scope.get(spec.state));
-        refresh(next);
+        refresh(state);
       };
+    }
+
+    function svg(markup,env) {
+      // Resolve conditional fragments before passing the result to the viewer's SVG allowlist.
+      return markup.replace(/\{#if\s+([^{}]+)\}([\s\S]*?)\{\/if\}/g, (_,test,body) => {
+        const branches = body.split(/\{:else(?:\s+if\s+([^{}]+))?\}/);
+        for (let i=0; i<branches.length; i+=2) {
+          const condition = i ? branches[i-1] : test;
+          if (!condition || read(condition,env)) return branches[i];
+        }
+        return "";
+      }).replace(/\{([^{}]+)\}/g, (_,s) => String(scalar(read(s,env)))
+        .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll('"',"&quot;"));
     }
     function expand(nodes,env) {
       const output = [];
@@ -209,12 +244,25 @@
             output.push(...expand(node.children,local));
           });
         } else if (node.component === "if") {
-          if (read(node.expression,env)) output.push(...expand(node.children,env));
+          const split = node.otherwise ?? node.children.length;
+          const branch = read(node.expression,env) ? node.children.slice(0,split) : node.children.slice(split);
+          output.push(...expand(branch,env));
+        } else if (node.kind === "image") {
+          output.push(node);
+        } else if (node.kind === "svg") {
+          output.push({kind:"svg", markup:svg(node.markup,env)});
         } else if (node.kind === "markdown") {
           output.push({kind:"markdown", text:node.text.replace(/\{([^{}]+)\}/g, (_,s) => scalar(read(s,env)))});
         } else {
           const options = {...node.options};
           const item = {kind:"layout", component:node.component, options, children:expand(node.children,env)};
+          if (node.component === "pressable") {
+            const branch = node.children.find(child => child.component === "if");
+            if (branch) {
+              item.expandable = true;
+              item.expanded = Boolean(read(branch.expression,env));
+            }
+          }
           for (const [key,source] of Object.entries(node.bindings || {})) {
             if (key === "onClick" || key === "onChange") item.activate = action(source,env);
             else if (key === "options") options.options = JSON.parse(source);
@@ -228,8 +276,13 @@
     function refresh(state) {
       const env = new Map(Object.entries(spec.data));
       env.set(budget,{left:10000});
-      env.set(spec.state,state === undefined ? read(spec.initial,env) : state);
-      for (const [name,source] of Object.entries(spec.computed)) env.set(name,read(source,env));
+      for (const field of spec.states) env.set(field.name,state ? state.get(field.name) : read(field.initial,env));
+      for (const [name,source] of Object.entries(spec.computed)) {
+        if (Array.isArray(source)) {
+          env.set(name,source.map(row => Object.fromEntries(Object.entries(row).map(([key,value]) =>
+            [key,typeof value === "string" && value.startsWith("`") ? read(value,env) : value]))));
+        } else env.set(name,read(source,env));
+      }
       const focus = Array.from(root.querySelectorAll("input,button")).indexOf(document.activeElement);
       const next = document.createElement("div");
       draw(next,expand([model],env));

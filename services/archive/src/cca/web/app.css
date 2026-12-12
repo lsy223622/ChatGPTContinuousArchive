@@ -841,6 +841,11 @@ input[type="search"]::placeholder { color: var(--text-faint); }
   background: transparent;
 }
 .gen-live .gen-press { width: 100%; border-radius: inherit; }
+.gen-live .gen-press:not([aria-expanded]) > [data-layout="box"] { padding-block: 0.45rem; }
+.gen-live .markup-block { margin: 0; background: transparent; border: 0; padding: 0; }
+.gen-live .markup-block > svg { width: 100%; }
+.gen-live button:disabled { opacity: 0.45; cursor: default; }
+.gen-live [data-layout="row"] > .gen-action { flex: 1; text-align: center; }
 .gen-live .gen-press:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
 .gen-live .gen-action, .gen-segments { border-radius: 999px; border: 1px solid var(--border); }
 .gen-segments { display: flex; padding: 3px; background: var(--bg-code); }
