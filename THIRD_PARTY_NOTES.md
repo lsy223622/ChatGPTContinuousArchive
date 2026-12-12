@@ -17,5 +17,6 @@
 |---|---|---|
 | markdown-it | [15.0.3](https://github.com/markdown-it/markdown-it/tree/a8c00d474ec9b304fad9b71c16d6fa8b4909279e) | `services/archive/src/cca/web/vendor/markdown-it.min.js` |
 | Temml | [0.14.0](https://github.com/ronkok/Temml/tree/4ffdf0e56577c426375d0b2818f8895edb5e5030) | `services/archive/src/cca/web/vendor/temml.min.js` |
+| Lucide | [lucide-static 1.91.0](https://www.npmjs.com/package/lucide-static/v/1.91.0) 和 [0.468.0](https://www.npmjs.com/package/lucide-static/v/0.468.0)（仅 GitHub 图标） | `services/archive/src/cca/web/vendor/lucide-icons.js` |
 
-Viewer 使用 npm 发布包内的浏览器构建文件，两者均为 MIT 许可。随包分发的 `services/archive/src/cca/web/vendor/LICENSES.txt` 包含 markdown-it 浏览器包中各组件的许可，以及 Temml 与其上游 KaTeX 的版权声明。
+Viewer 使用 npm 发布包中的 markdown-it 和 Temml 浏览器构建文件，以及按需选取的 Lucide SVG 图形。各组件及上游依赖的版权与许可声明随包存放于 `services/archive/src/cca/web/vendor/LICENSES.txt`。

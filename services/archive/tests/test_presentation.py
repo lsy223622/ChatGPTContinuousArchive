@@ -16,6 +16,22 @@ class ImagePresentationTests(unittest.TestCase):
         self.assets = [{"key": self.key, "url": "/synthetic"}]
         self.resolver = ImagePresentation(lambda version: version["payload"])
 
+    def test_inline_icons_use_name_or_unique_context_without_image_assets(self):
+        source = derive_structure('<box><icon name="custom"/> **Status**</box><row><icon name="copy"/></row>')
+        svg = {"kind": "svg", "markup": "<svg><circle r=\"5\"/></svg>"}
+        icon = {"kind": "layout", "component": "icon", "children": [svg]}
+        observed = [dict(icon, options={"name": "copy"}), {
+            "kind": "layout", "component": "box", "children": [icon, {"kind": "paragraph", "text": "Status"}],
+        }]
+        versions = [{"stream_state": "settled", "payload": {"structure": observed}}]
+        result = self.resolver.resolve(source, versions, [])
+        self.assertEqual(result[0]["children"][0]["children"], [svg])
+        self.assertEqual(result[1]["children"][0]["children"], [svg])
+        self.assertEqual(source[0]["children"][0]["children"], [])
+        observed.append(observed[-1])
+        ambiguous = self.resolver.resolve(source, versions, [])
+        self.assertEqual(ambiguous[0]["children"][0]["children"], [])
+
     def test_old_snapshot_is_used_without_mutating_source(self):
         source = derive_structure('<AsyncImageGroup query={["example"]}/>')
         original = deepcopy(source)

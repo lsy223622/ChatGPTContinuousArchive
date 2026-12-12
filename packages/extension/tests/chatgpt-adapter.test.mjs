@@ -1064,6 +1064,20 @@ test("live adapter retains inline semantics inside a paragraph", () => {
   assert.match(block.inline_markdown, /\*\*important\*\*/);
 });
 
+test("live adapter keeps decorative SVG and its Lucide name inside a caption", () => {
+  const { CCA } = load();
+  const fixture = createModernChatGptFixture();
+  const body = fixture.activeMain.querySelector("[data-dil-message-id]");
+  const icon = createNode("svg", {"data-d-component":"icon", "aria-hidden":"true", class:"lucide lucide-shield-check"});
+  icon.outerHTML = '<svg viewBox="0 0 24 24"><path d="M0 0h4"/></svg>';
+  body.children.push(createNode("div", {"data-d-component":"caption"}, [icon, createNode("span", {}, [], "Verified")]));
+  const message = read(CCA, fixture).page.messages.find(entry => entry.role === "assistant");
+  const caption = message.structure.find(block => block.component === "caption");
+  assert.equal(caption.children[0].options.name, "shield-check");
+  assert.equal(caption.children[0].children[0].markup, icon.outerHTML);
+  assert.match(JSON.stringify(caption), /Verified/);
+});
+
 test("live adapter preserves grid styling and writing block boundaries", () => {
   const { CCA } = load();
   const fixture = createModernChatGptFixture();

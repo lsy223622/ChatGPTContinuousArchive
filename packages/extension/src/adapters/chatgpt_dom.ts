@@ -226,7 +226,8 @@ namespace CCA {
     if (attrText(node, "data-markdown-copy") === "exclude") return true;
     if (attrText(node, "data-code-block-controls").length > 0) return true;
     if (attr(node, "hidden") !== null) return true;
-    if (attr(node, "aria-hidden") === "true") return true;
+    if (attr(node, "aria-hidden") === "true" &&
+        !(tag === "svg" && attrText(node, "data-d-component") === "icon")) return true;
     const testid = attrText(node, "data-testid").toLowerCase();
     if (/(copy|action|edit|good-response|bad-response|feedback)/.test(testid)) return true;
     const cls = classNameOf(node);
@@ -524,7 +525,10 @@ namespace CCA {
         if (markup.length > 30000) warnings.push("svg_capture_limited");
         else if (markup.length > 0) {
           if (attrText(node, "data-d-component") === "icon") {
-            emit({ kind: "layout", component: "icon", options: layoutOptions(node), children: [{ kind: "svg", markup }] });
+            const options = layoutOptions(node);
+            const name = /(?:^|\s)lucide-([a-z0-9-]+)(?=\s|$)/.exec(classNameOf(node));
+            if (name) options.name = name[1];
+            emit({ kind: "layout", component: "icon", options, children: [{ kind: "svg", markup }] });
           } else emit({ kind: "svg", markup });
         }
         return;
@@ -560,11 +564,19 @@ namespace CCA {
             for (const child of childNodesOf(node)) visit(child, depth + 1, children);
           }
         } else if (inlineLeaf || component === "caption" || domComponent === "badge") {
-          const text = textOf(node);
-          const inline = inlineMarkdown(node, 0, true);
-          if (text) children.push({ kind: "paragraph", text,
-            ...(inline.formatted ? { inline_markdown: inline.text } : {}),
-          });
+          const parts = childNodesOf(node);
+          const hasIcon = parts.some(child => attrText(child, "data-d-component") === "icon");
+          for (const part of hasIcon ? parts : [node]) {
+            if (attrText(part, "data-d-component") === "icon") {
+              visit(part, depth + 1, children);
+              continue;
+            }
+            const text = textOf(part);
+            const inline = inlineMarkdown(part, 0, true);
+            if (text) children.push({ kind: "paragraph", text,
+              ...(inline.formatted ? { inline_markdown: inline.text } : {}),
+            });
+          }
         } else if (component === "asyncimage") {
           const img = (node as ElementLike).querySelector("img");
           if (img) children.push(imageBlock(img, messageKey, legacyKeys));

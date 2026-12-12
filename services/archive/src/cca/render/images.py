@@ -40,6 +40,48 @@ def _structure_blocks(blocks: list):
                 yield from _structure_blocks(children)
 
 
+def _icon_contexts(blocks: list) -> dict[tuple, dict]:
+    """Match unlabelled inline SVGs only in unambiguous, equivalent containers."""
+    contexts = {}
+    for parent in _structure_blocks(blocks):
+        children = parent.get("children") or []
+        icons = [child for child in children if child.get("component") == "icon"]
+        if len(icons) != 1:
+            continue
+        parts = list(_structure_blocks(children))
+        label = re.sub(r"[\s*\x60]+", "", "".join(str(child.get("text") or "") for child in parts))
+        if label:
+            key = (parent.get("component"), label, sum(child.get("component") == "icon" for child in parts))
+            contexts[key] = None if key in contexts else icons[0]
+    return {key: icon for key, icon in contexts.items() if icon}
+
+
+def _restore_icons(structure: list, observations: list) -> None:
+    targets = _icon_contexts(structure)
+    sources = {}
+    for observed in observations:
+        for icon in _structure_blocks(observed):
+            if icon.get("component") != "icon":
+                continue
+            name = icon.get("options", {}).get("name")
+            if name:
+                sources.setdefault(name, icon)
+        for key, icon in _icon_contexts(observed).items():
+            if key in targets:
+                name = targets[key].get("options", {}).get("name")
+                if name and not icon.get("options", {}).get("name"):
+                    sources.setdefault(name, icon)
+    for target in _structure_blocks(structure):
+        if target.get("component") != "icon" or target.get("children") or "name" in target.get("bindings", {}):
+            continue
+        source = sources.get(target.get("options", {}).get("name"))
+        if source:
+            for child in source.get("children", []):
+                if child.get("kind") == "svg" and child.get("markup"):
+                    target["children"] = [deepcopy(child)]
+                    break
+
+
 def _observed_image_group(block: dict[str, Any]) -> dict[str, Any] | None:
     while block.get("component") in ("row", "box"):
         children = block.get("children")
@@ -177,7 +219,8 @@ class ImagePresentation:
     def resolve(self, structure: list, versions: list, assets: list) -> list:
         structure = deepcopy(structure)
         verified = {asset["key"] for asset in assets if asset["url"] and ":inline:" in asset["key"]}
-        if not verified:
+        has_icons = any(b.get("component") == "icon" for b in _structure_blocks(structure))
+        if not verified and not has_icons:
             return structure
         named = [(asset["name"], asset["key"]) for asset in assets
                  if asset["key"] in verified and asset.get("name")]
@@ -204,6 +247,10 @@ class ImagePresentation:
                     if alts[alt] == 1 and alt in keys_by_name:
                         image["asset_key"] = keys_by_name[alt]
             observations.append(raw)
+        if has_icons and observations:
+            _restore_icons(structure, observations)
+        if not verified:
+            return structure
         self._restore_image_contexts(structure, observations, verified)
         return self._restore_image_groups(structure, observations, verified)
 
