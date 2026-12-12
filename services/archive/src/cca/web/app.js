@@ -1277,6 +1277,8 @@
   function jumpToSearchHit(hit) {
     var article = document.getElementById("message-" + hit.message_id);
     if (!article) return;
+    var group = article.closest(".tool-group");
+    if (group) group.open = true;
     var content = article.querySelector(".content");
     var walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
     var parts = [];
@@ -1391,7 +1393,21 @@
       list.appendChild(el("p", "meta", "这个会话还没有可显示的消息。"));
     } else {
       var fragment = document.createDocumentFragment();
-      messages.forEach(function (message) { fragment.appendChild(renderMessage(message)); });
+      var group;
+      messages.forEach(function (message) {
+        var article = renderMessage(message);
+        if (!message.tool_kind || article.querySelector(".inline-image")) {
+          group = null;
+          fragment.appendChild(article);
+          return;
+        }
+        if (!group) {
+          group = el("details", "tool-group");
+          group.appendChild(el("summary", "", "分析过程"));
+          fragment.appendChild(group);
+        }
+        group.appendChild(article);
+      });
       list.appendChild(fragment);
     }
 
@@ -1414,7 +1430,12 @@
     var avatar = el("div", "avatar", message.role === "user" ? "用" : "G");
     var body = el("div", "message-body");
     var head = el("header", "message-head");
-    head.appendChild(el("span", "role", message.role === "user" ? "用户" : "ChatGPT"));
+    var role = message.role === "user" ? "用户" : "ChatGPT";
+    if (message.tool_kind) {
+      role = message.tool_kind === "code" ? "执行代码" : "工具输出";
+      avatar.textContent = "›";
+    }
+    head.appendChild(el("span", "role", role));
     var timeNode = el("time", "", formatDate(message.at));
     if (message.at_is_provider) {
       timeNode.title = message.finished_at

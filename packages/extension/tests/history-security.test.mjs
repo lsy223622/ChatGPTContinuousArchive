@@ -1880,6 +1880,7 @@ test("history captures tool multimodal images, code interpreter blocks, and cont
   const messages = events.filter((e) => e.event_type === "message_observed");
   const codeMsg = messages.find((e) => e.message_ref === "chatgpt:a-code");
   assert.ok(codeMsg, "code interpreter message should be captured");
+  assert.ok(codeMsg.payload.warnings.includes("history_api_tool_code"));
   assert.ok(codeMsg.payload.text.includes("```python\nprint(42)\n```"));
 
   const toolMsg = messages.find((e) => e.message_ref === "chatgpt:t-img");

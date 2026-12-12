@@ -366,6 +366,14 @@ input[type="search"]::placeholder { color: var(--text-faint); }
   margin-top: 24px;
 }
 
+.tool-group > summary {
+  cursor: pointer;
+  color: var(--text-faint);
+  font-size: 14px;
+  padding: 6px 0;
+}
+.tool-group > .message { margin-top: 8px; }
+
 .message {
   display: flex;
   gap: 12px;

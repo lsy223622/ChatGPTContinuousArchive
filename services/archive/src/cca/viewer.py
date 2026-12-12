@@ -518,9 +518,16 @@ class Viewer:
                     lambda item: self._version_payload(item, root, payload_cache)
                 ).resolve(structure, versions, asset_views)
                 aliases.update(_inline_aliases(structure))
+            tool_kind = None
+            if source == "provider" and node["role"] == "assistant":
+                if "history_api_tool_output" in warnings:
+                    tool_kind = "output"
+                elif "history_api_tool_code" in warnings:
+                    tool_kind = "code"
             messages.append(
                 {
                     "id": node["id"],
+                    "tool_kind": tool_kind,
                     "role": node["role"],
                     # ``at`` is the message's real send time when the history API
                     # reported it; DOM-only captures fall back to the capture time
@@ -543,6 +550,14 @@ class Viewer:
                     "assets": _visible_assets(asset_views, aliases, structure),
                 }
             )
+        # Earlier captures marked only outputs. Match a contiguous sequence
+        # of interpreter-only blocks immediately preceding a marked result.
+        for index in range(len(messages) - 2, -1, -1):
+            message = messages[index]
+            if (messages[index + 1]["tool_kind"] and not message["tool_kind"]
+                    and message["source"] == "provider" and message["role"] == "assistant"
+                    and re.fullmatch(r"```(?:unknown|python3)\n(?:(?!^```).)*\n```", message["text"], re.S | re.M)):
+                message["tool_kind"] = "code"
         unlinked = [
             self._asset_view(asset, account_id, root)
             for asset in assets

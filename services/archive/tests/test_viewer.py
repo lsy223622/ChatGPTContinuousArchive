@@ -263,6 +263,27 @@ class ViewerApiTests(ArchiveTestBase):
         # --- capture source ------------------------------------------------------
         self.assertEqual(["dom", "dom"], [message["source"] for message in messages])
 
+    def test_tool_output_groups_only_adjacent_interpreter_code(self) -> None:
+        events = [self.factory.conversation_observed("tools", title="Tools")]
+        for i, (text, warning) in enumerate([
+            ("```python3\nprint(1)\n```", None),
+            ("Reply", None),
+            ("```unknown\nprint(2)\n```", None),
+            ("2", "history_api_tool_output"),
+            ("print(3)", "history_api_tool_code"),
+        ]):
+            event = self.factory.message_observed(
+                "tools", f"tool-{i}", text, sequence=i + 1,
+                completeness="provider_history_api", content_kind="markdown",
+            )
+            if warning:
+                event["payload"]["warnings"].append(warning)
+            events.append(event)
+        self.post_events_results(events)
+        cid = self.db_rows("SELECT id FROM conversations WHERE title = 'Tools'")[0]["id"]
+        messages = self.get_json("/viewer/api/accounts/local/conversations/" + cid, token=None)["messages"]
+        self.assertEqual([msg["tool_kind"] for msg in messages], [None, None, "code", "output", "code"])
+
     def test_provider_timestamp_is_the_displayed_send_time(self) -> None:
         factory = self.factory
         self.post_events_results(

@@ -2385,6 +2385,8 @@ namespace CCA {
               "history_api_source",
               parentMessageId === null ? "parent_relationship_unknown" : "parent_relationship_from_provider",
               ...(roleRaw === "tool" ? ["history_api_tool_output"] : []),
+              ...(roleRaw === "assistant" && isRecord(message.content) && message.content.content_type === "code"
+                ? ["history_api_tool_code"] : []),
               ...(text.length > 1_000_000 ? ["history_api_text_truncated"] : []),
             ],
             // Authoritative send/finish times. The provider reports epoch seconds;
