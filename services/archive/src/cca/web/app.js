@@ -441,6 +441,10 @@
         options: block.options,
       }];
     }
+    if (block.grouped && controls.length) {
+      renderGroupedOptions(box, block);
+      controls = [];
+    }
     var shownMarkup = new Set();
     for (var index = 0; index < controls.length; index += 1) {
       var control = controls[index] || {};
@@ -458,7 +462,7 @@
       } else if (type === "choice") {
         box.appendChild(renderChoiceControl(control));
       } else if (type === "checkbox-group") {
-        box.appendChild(renderCheckboxControl(control));
+        box.appendChild(renderOptions(control, false));
       } else if (type === "text") {
         box.appendChild(renderTextControl(control));
       } else if (type === "select") {
@@ -509,35 +513,86 @@
     return group;
   }
 
-  function renderCheckboxControl(control) {
-    var group = el("div", "widget-control");
-    var question = widgetQuestion(control);
-    if (question) { group.appendChild(question); }
-    var defaults = Array.isArray(control.defaults) ? control.defaults : [];
-    var checked = {};
-    for (var index = 0; index < defaults.length; index += 1) { checked[String(defaults[index])] = true; }
+  function renderOptions(control, collapsible) {
+    var multi = control.type === "checkbox-group";
+    var group = el(collapsible ? "details" : "div", "widget-control");
+    if (collapsible) group.open = true;
+    var title = el(collapsible ? "summary" : "div", "widget-question", control.question);
+    if (collapsible) title.appendChild(el("span", "group-count"));
+    if (control.question) group.appendChild(title);
+    if (control.origin) group.appendChild(el("p", "widget-note", control.origin));
+    if (control.description) group.appendChild(el("p", "group-description", control.description));
+    var list = el("div", "gen-local-group");
+    if (control.columns === 2) list.classList.add("choice-grid");
+    list.setAttribute("role", multi ? "group" : "radiogroup");
+    if (control.question) list.setAttribute("aria-label", control.question);
+    var name = "archive-choice-" + (++localRadioGroup);
+    var defaults = new Set(Array.isArray(control.defaults) ? control.defaults : []);
     var options = Array.isArray(control.options) ? control.options : [];
-    var list = el("ul", "choice-list");
-    for (var optionIndex = 0; optionIndex < options.length; optionIndex += 1) {
-      var option = options[optionIndex] || {};
-      var label = String(option.label || "");
-      var isChecked = checked[label] === true;
-      var row = el("li", "choice-option" + (isChecked ? " is-default" : ""));
-      var marker = el("span", "choice-marker" + (isChecked ? " is-default" : ""));
-      marker.textContent = isChecked ? "☑" : "☐";
-      marker.setAttribute("aria-hidden", "true");
-      var body = el("div", "choice-body");
-      var labelLine = el("p", "choice-label");
-      labelLine.appendChild(el("span", "choice-text", label));
-      body.appendChild(labelLine);
-      var prompt = String(option.prompt || "").trim();
-      if (prompt) { body.appendChild(el("p", "choice-prompt", prompt)); }
-      row.appendChild(marker);
-      row.appendChild(body);
+    options.forEach(function (option) {
+      if (!option) return;
+      var row = el("label", "gen-local-choice");
+      var input = el("input");
+      input.type = multi ? "checkbox" : "radio";
+      input.name = name;
+      input.value = option.value ?? option.label;
+      input.defaultChecked = multi ? (option.checked ?? defaults.has(option.label)) : option.value === control.default;
+      var label = el("span", "choice-body", option.label);
+      var note = option.note || option.prompt;
+      if (note) label.appendChild(el("span", "choice-prompt", note));
+      row.append(input, label);
       list.appendChild(row);
-    }
+    });
     group.appendChild(list);
     return group;
+  }
+
+  function renderGroupedOptions(box, block) {
+    var multi = block.controls[0].type === "checkbox-group";
+    var header = el("div", "widget-question", block.question);
+    box.appendChild(header);
+    var groups = block.controls.map(function (control) { return renderOptions(control, multi); });
+    if (multi) {
+      var total = el("span", "group-count");
+      header.appendChild(total);
+      var actions = el("div", "group-actions");
+      box.appendChild(actions);
+      function action(text, run) {
+        var button = el("button", "", text);
+        button.type = "button";
+        button.addEventListener("click", run);
+        actions.appendChild(button);
+        return button;
+      }
+      function update() {
+        var count = 0;
+        var size = 0;
+        groups.forEach(function (group) {
+          var selected = group.querySelectorAll("input:checked").length;
+          var length = group.querySelectorAll("input").length;
+          group.querySelector(".group-count").textContent = selected + " / " + length;
+          count += selected;
+          size += length;
+        });
+        total.textContent = "已选 " + count + " / " + size;
+        toggle.textContent = groups.every(function (group) { return group.open; }) ? "收起全部" : "展开全部";
+      }
+      function reset(restore) {
+        box.querySelectorAll("input").forEach(function (input) { input.checked = restore && input.defaultChecked; });
+        update();
+      }
+      action("恢复推荐", function () { reset(true); });
+      action("全部清空", function () { reset(false); });
+      var toggle = action("", function () {
+        var expand = groups.some(function (group) { return !group.open; });
+        groups.forEach(function (group) { group.open = expand; });
+        update();
+      });
+      box.addEventListener("change", update);
+      groups.forEach(function (group) { group.addEventListener("toggle", update); });
+      update();
+    }
+    groups.forEach(function (group) { box.appendChild(group); });
   }
 
   function renderTextControl(control) {

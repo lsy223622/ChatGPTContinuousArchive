@@ -309,6 +309,28 @@ After"""
         )
         self.assertEqual(widget["submit"], "生成养护清单")
 
+        selected, = derive_structure(CHECKBOX_LOOP.replace("useState([])", 'useState(["定期修剪"])'))
+        self.assertEqual(selected["controls"][0]["defaults"], ["定期修剪"])
+
+    def test_grouped_decisions_preserve_defaults_and_surrounding_text(self) -> None:
+        form = """{@body const questions=[
+{id:"mode",title:"Mode",desc:"pick, one: value",options:[
+{value:"a",label:"Alpha",note:"First"},{value:"b",label:"Beta"}]}]}
+{@body const [answers,setAnswers]=DIL.useState({mode:"b"})}
+<box>{#each questions as q,i}<radio-group value={answers[q.id]}>
+{#each q.options as opt}<radio value={opt.value}>{opt.label}</radio>{/each}
+</radio-group>{/each}</box>"""
+        before, widget, after = derive_structure("Before\n" + form + "\nAfter")
+        self.assertIn("Before", str(before))
+        self.assertIn("After", str(after))
+        self.assertTrue(widget["grouped"])
+        control, = widget["controls"]
+        self.assertEqual(control["description"], "pick, one: value")
+        self.assertEqual(control["default"], "b")
+        self.assertEqual(control["options"][0]["note"], "First")
+        code, = derive_structure("```text\n" + form + "\n```")
+        self.assertEqual(code["kind"], "markdown")
+
     def test_indexed_checklist_uses_heading_instead_of_counter(self) -> None:
         widget, = derive_structure(
             '{@body const steps = ["First","Second"]}\n'

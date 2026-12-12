@@ -245,6 +245,7 @@ def expand_svg_templates(markup: str) -> str:
 _MARKUP_TOKEN_RE = re.compile(
     r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*(?:\n|$)"
     r"|^(?P<indented> {4}|\t)[^\n]*(?:\n|$)"
+    r"|(?P<collection>\{@body\s+const\s+\w+\s*=\s*\[\s*\{)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
     r"|(?P<pua>\ue200[^\ue201]+\ue201)"
     r"|<(?:svg|box|row|grid|form|CodeBlock|WritingBlock|AsyncImageGroup|list|card|callout|progress|tabs)(?=[\s/>])",
@@ -696,6 +697,7 @@ def _control_checkbox(
     state_arrays: dict[str, list[str]],
     prompts: dict[str, str],
 ) -> dict[str, Any] | None:
+    defaults: list[str] = []
     labels: list[str] = []
     each_match = _EACH_RE.search(region)
     if each_match:
@@ -705,6 +707,9 @@ def _control_checkbox(
         values = state_arrays.get(source, [])
         if values:
             labels = values
+            selected = re.search(rf"checked=\{{(\w+)\.includes\({re.escape(item_name)}\)\}}", body)
+            if selected:
+                defaults = state_arrays.get(selected[1], [])
         else:
             for text_match in re.finditer(
                 r"\{([A-Za-z_][A-Za-z0-9_]*)\}", body
@@ -728,7 +733,8 @@ def _control_checkbox(
     return {
         "type": "checkbox-group",
         "question": _question_of(label_chunk, state_strings),
-        "defaults": [],
+        "defaults": defaults,
+        "columns": 2 if re.search(r"<grid\s+columns=\{2\}", region) else 1,
         "options": [{"label": label} for label in labels],
     }
 
@@ -1259,6 +1265,85 @@ def _layout_tree(
 
 
 
+def _object_literal(source: str) -> Any:
+    """Quote bare object keys without changing strings that contain punctuation."""
+    quoted = re.sub(
+        r'"(?:[^"\\]|\\.)*"|([,{]\s*)([A-Za-z_]\w*)(?=\s*:)',
+        lambda part: part[0] if part[1] is None else f'{part[1]}"{part[2]}"',
+        source,
+    )
+    return json.loads(quoted)
+
+
+def _collection_widget(source: str) -> tuple[dict[str, Any], int] | None:
+    """Read grouped checklists and decision forms from their data declarations."""
+    declaration = re.match(
+        r"\{@body\s+const\s+(\w+)\s*=\s*(\[.*?\])\}\s*((?:\{@body[^\n]*\}\s*)*)(?=<box\b)",
+        source, re.S,
+    )
+    if not declaration:
+        return None
+    name, data, state = declaration.groups()
+    start = declaration.end()
+    end = _balanced_layout_end(source, start)
+    if not end:
+        return None
+    region = source[start:end]
+    loop = re.search(rf"\{{#each\s+{re.escape(name)}\s+as\s+(\w+)", region)
+    if not loop:
+        return None
+    nested = re.search(rf"\{{#each\s+{re.escape(loop[1])}\.(items|options)\s+as\s+", region)
+    if not nested:
+        return None
+    multi = nested[1] == "items"
+    initial = re.search(r"DIL\.useState\((\{[^\n]*\})\)", state)
+    if multi:
+        if "<checkbox" not in region or not re.search(r"\.filter\(\w+=>\w+\[2\]\)\.map\(\w+=>\w+\[0\]\)", state):
+            return None
+    elif "<radio-group" not in region or not initial:
+        return None
+    try:
+        groups = _object_literal(data)
+        answers = _object_literal(initial[1]) if initial else {}
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(groups, list) or not isinstance(answers, dict):
+        return None
+    controls = []
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("title"), str):
+            return None
+        entries = group.get(nested[1])
+        if not isinstance(entries, list) or not entries:
+            return None
+        control = {"question": group["title"], "description": group.get("desc", ""), "options": []}
+        if multi:
+            key = group.get("key")
+            if not isinstance(key, str):
+                return None
+            control.update(type="checkbox-group", question=f'{key} · {group["title"]}',
+                           origin=group.get("origin", ""), defaults=[])
+            for row in entries:
+                if (not isinstance(row, list) or len(row) != 4 or not isinstance(row[2], bool)
+                        or not all(isinstance(row[i], str) for i in (0, 1, 3))):
+                    return None
+                control["options"].append({"value": row[0], "label": row[1], "checked": row[2], "note": row[3]})
+                if row[2]:
+                    control["defaults"].append(row[1])
+        else:
+            if not isinstance(group.get("id"), str):
+                return None
+            control.update(type="choice", default=answers.get(group["id"]))
+            for option in entries:
+                if not isinstance(option, dict) or not all(isinstance(option.get(k), str) for k in ("label", "value")):
+                    return None
+                control["options"].append(option)
+        controls.append(control)
+    title = re.search(r"<title\b[^>]*>([^<]+)</title>", region)
+    return {"kind": "widget", "grouped": True, "question": title[1] if title else "",
+            "controls": controls, "submit": _submit_label(region)}, end
+
+
 def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, Any]]:
     """Convert provider authoring markup into renderable structure blocks."""
     if not text or not text.strip():
@@ -1308,6 +1393,21 @@ def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, 
             )
             end = closing.end() if closing else token.end()
             buffer.append(text[index:end])
+            index = end
+            continue
+        if token.group("collection"):
+            collection = _collection_widget(text[index:index + MAX_SVG_MARKUP])
+            if collection:
+                flush()
+                widget, length = collection
+                blocks.append(widget)
+                index += length
+                continue
+            # Leave unrelated declarations to the existing literal-state parser.
+            next_index = token.end()
+            following = _MARKUP_TOKEN_RE.search(text, next_index)
+            end = following.start() if following else len(text)
+            buffer.append(_clean_markdown(text[index:end]))
             index = end
             continue
         if token.group("indented"):

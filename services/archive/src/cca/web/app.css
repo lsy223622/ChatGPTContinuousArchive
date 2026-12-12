@@ -513,6 +513,29 @@ input[type="search"]::placeholder { color: var(--text-faint); }
   font-weight: 650;
   font-size: 16px;
 }
+.widget-control .gen-local-choice { align-items: flex-start; padding-block: 3px; font-size: 0.9rem; }
+.widget-control .gen-local-choice input { margin-top: 0.15em; }
+.widget-control .choice-prompt { display: block; }
+.widget-control .choice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.widget-control + .widget-control, .group-actions + .widget-control {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+.widget-control > summary { cursor: pointer; }
+.content .widget-control:not([open]) > summary { margin-bottom: 0; }
+.group-count { float: right; font-size: 0.85em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.group-description { color: var(--text-muted); font-size: 0.88rem; }
+.group-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.group-actions button {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 5px 12px;
+}
+.group-actions button:hover { background: var(--bg-code); }
 .content .choice-list {
   list-style: none;
   margin: 0;

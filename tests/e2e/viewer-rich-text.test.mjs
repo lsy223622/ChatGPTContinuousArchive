@@ -40,6 +40,12 @@ test("Viewer preserves Markdown structure and renders math without network resou
         "| - | - |",
         "| a\\|b | c |",
         "",
+        '{@body const groups = [{key:"A",title:"Tools",items:[["A1","Email",true,"Inbox"],["A2","RSS",false,"Feed"]]}]}',
+        '{@body const defaults = groups.flatMap(g=>g.items.filter(i=>i[2]).map(i=>i[0]))}',
+        '{@body const [selected,setSelected] = DIL.useState(defaults)}',
+        '<box><title>Features</title>{#each groups as g}{#each g.items as it}',
+        '<checkbox checked={selected.includes(it[0])}>{it[1]}</checkbox>{/each}{/each}</box>',
+        "",
         '<list marker="number" connector="solid" gap={2}>',
         "  <list-item>",
         "    **Structured step**",
@@ -279,6 +285,14 @@ test("Viewer preserves Markdown structure and renders math without network resou
   assert.equal(await recall.locator(".gen-local-prompt p").textContent(), "Review:\n1. first: Pass\n2. second: New answer");
   assert.equal(await markdown.getByText("DIL.useState", {exact:false}).count(), 0);
   assert.equal(await markdown.locator(".widget-raw").count(), 0);
+  const email = markdown.getByRole("checkbox", {name: /Email/});
+  assert.ok(await email.isChecked());
+  await markdown.getByRole("checkbox", {name: /RSS/}).check();
+  assert.equal(await markdown.locator(".widget-question > .group-count").first().textContent(), "已选 2 / 2");
+  await markdown.getByText("全部清空", {exact:true}).click();
+  assert.ok(!(await email.isChecked()));
+  await markdown.getByText("恢复推荐", {exact:true}).click();
+  assert.ok(await email.isChecked());
   assert.equal(await dom.locator("p code").textContent(), "npm test");
   assert.equal(await dom.locator("strong").textContent(), "now");
   assert.equal(await markdown.locator(".writing-block strong").textContent(), "Separate draft");
