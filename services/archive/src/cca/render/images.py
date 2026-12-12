@@ -51,6 +51,23 @@ def _structure_blocks(blocks: list):
                 yield from _structure_blocks(children)
 
 
+def _expand_icon_refs(blocks: list) -> None:
+    icons = {}
+    for block in _structure_blocks(blocks):
+        if block.get("component") != "icon":
+            continue
+        options = block.get("options") or {}
+        children = block.get("children") or []
+        if children and isinstance(options.get("svgId"), str):
+            svg = children[0]
+            if isinstance(svg, dict) and svg.get("kind") == "svg" and isinstance(svg.get("markup"), str):
+                icons[options["svgId"]] = svg["markup"]
+        elif not children and isinstance(options.get("svgRef"), str):
+            markup = icons.get(options["svgRef"])
+            if markup:
+                block["children"] = [{"kind": "svg", "markup": markup}]
+
+
 def _icon_contexts(blocks: list) -> dict[tuple, dict]:
     """Match unlabelled inline SVGs only in unambiguous, equivalent containers."""
     contexts = {}
@@ -232,6 +249,7 @@ class ImagePresentation:
 
     def resolve(self, structure: list, versions: list, assets: list) -> list:
         structure = deepcopy(structure)
+        _expand_icon_refs(structure)
         verified = {asset["key"] for asset in assets if asset["url"] and ":inline:" in asset["key"]}
         has_icons = any(b.get("component") == "icon" and b.get("options", {}).get("name") not in _BUNDLED_ICONS
                         for b in _structure_blocks(structure))
@@ -261,6 +279,9 @@ class ImagePresentation:
                     alt = image["alt"].strip()
                     if alts[alt] == 1 and alt in keys_by_name:
                         image["asset_key"] = keys_by_name[alt]
+            if has_icons and any("svgRef" in (b.get("options") or {}) for b in _structure_blocks(raw)):
+                raw = deepcopy(raw)
+                _expand_icon_refs(raw)
             observations.append(raw)
         if has_icons and observations:
             _restore_icons(structure, observations)

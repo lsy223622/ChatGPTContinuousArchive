@@ -32,6 +32,15 @@ class ImagePresentationTests(unittest.TestCase):
         ambiguous = self.resolver.resolve(source, versions, [])
         self.assertEqual(ambiguous[0]["children"][0]["children"], [])
 
+    def test_icon_references_are_local_to_one_message(self):
+        svg = {"kind": "svg", "markup": "<svg><circle r='5'/></svg>"}
+        first = {"kind": "layout", "component": "icon", "options": {"svgId": "0"}, "children": [svg]}
+        copy = {"kind": "layout", "component": "icon", "options": {"svgRef": "0"}, "children": []}
+        result = self.resolver.resolve([first, copy], [], [])
+        self.assertEqual(result[1]["children"], [svg])
+        self.assertEqual(self.resolver.resolve([copy], [], [])[0]["children"], [])
+        self.assertEqual(copy["children"], [])
+
     def test_old_snapshot_is_used_without_mutating_source(self):
         source = derive_structure('<AsyncImageGroup query={["example"]}/>')
         original = deepcopy(source)

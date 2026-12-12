@@ -507,6 +507,8 @@ namespace CCA {
     let limited = false;
     let total = 0;
     const legacyKeys = legacyImageKeys(root, messageKey);
+    // Exact SVG content is the map key. References never cross a message boundary.
+    const icons = new Map<string, { id: string; options: Record<string, string | boolean> }>();
     const visit = (node: DomChildLike, depth: number, output: MessageBlock[]): void => {
       const emit = (block: MessageBlock) => { output.push(block); total += 1; };
       if (limited) return;
@@ -535,8 +537,18 @@ namespace CCA {
         const markup = markupOf(node as ElementLike);
         if (markup.length > 30000) warnings.push("svg_capture_limited");
         else if (markup.length > 0) {
-          if (options) emit({ kind: "layout", component: "icon", options, children: [{ kind: "svg", markup }] });
-          else emit({ kind: "svg", markup });
+          if (!options) emit({ kind: "svg", markup });
+          else {
+            const previous = icons.get(markup);
+            if (previous) {
+              previous.options.svgId = previous.id;
+              options.svgRef = previous.id;
+              emit({ kind: "layout", component: "icon", options, children: [] });
+            } else {
+              icons.set(markup, { id: String(icons.size), options });
+              emit({ kind: "layout", component: "icon", options, children: [{ kind: "svg", markup }] });
+            }
+          }
         }
         return;
       }
