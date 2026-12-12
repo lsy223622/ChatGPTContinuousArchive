@@ -4,11 +4,22 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
+import json
+from pathlib import Path
 import re
 import sqlite3
 from typing import Any, Callable
 
 from .markup import visible_text
+
+
+def _bundled_icons() -> frozenset[str]:
+    script = (Path(__file__).parents[1] / "web/vendor/lucide-icons.js").read_text(encoding="utf-8")
+    return frozenset(json.loads(script[script.index("{"):script.rindex("}") + 1]))
+
+
+_BUNDLED_ICONS = _bundled_icons()
+
 
 def _inline_image_frame(blocks: list, asset_key: str) -> dict[str, Any] | None:
     matches: list[dict[str, Any]] = []
@@ -74,7 +85,10 @@ def _restore_icons(structure: list, observations: list) -> None:
     for target in _structure_blocks(structure):
         if target.get("component") != "icon" or target.get("children") or "name" in target.get("bindings", {}):
             continue
-        source = sources.get(target.get("options", {}).get("name"))
+        name = target.get("options", {}).get("name")
+        if name in _BUNDLED_ICONS:
+            continue
+        source = sources.get(name)
         if source:
             for child in source.get("children", []):
                 if child.get("kind") == "svg" and child.get("markup"):
@@ -219,7 +233,8 @@ class ImagePresentation:
     def resolve(self, structure: list, versions: list, assets: list) -> list:
         structure = deepcopy(structure)
         verified = {asset["key"] for asset in assets if asset["url"] and ":inline:" in asset["key"]}
-        has_icons = any(b.get("component") == "icon" for b in _structure_blocks(structure))
+        has_icons = any(b.get("component") == "icon" and b.get("options", {}).get("name") not in _BUNDLED_ICONS
+                        for b in _structure_blocks(structure))
         if not verified and not has_icons:
             return structure
         named = [(asset["name"], asset["key"]) for asset in assets

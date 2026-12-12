@@ -1074,7 +1074,12 @@ test("live adapter keeps decorative SVG and its Lucide name inside a caption", (
   const message = read(CCA, fixture).page.messages.find(entry => entry.role === "assistant");
   const caption = message.structure.find(block => block.component === "caption");
   assert.equal(caption.children[0].options.name, "shield-check");
-  assert.equal(caption.children[0].children[0].markup, icon.outerHTML);
+  assert.equal(caption.children[0].children.length, 0);
+  const other = createNode("svg", {"data-d-component":"icon", class:"lucide lucide-unknown-icon"});
+  other.outerHTML = icon.outerHTML;
+  body.children.push(other);
+  const updated = read(CCA, fixture).page.messages.find(entry => entry.role === "assistant");
+  assert.equal(updated.structure.find(block => block.component === "icon").children[0].markup, other.outerHTML);
   assert.match(JSON.stringify(caption), /Verified/);
 });
 

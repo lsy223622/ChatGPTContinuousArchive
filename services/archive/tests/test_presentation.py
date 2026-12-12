@@ -26,7 +26,7 @@ class ImagePresentationTests(unittest.TestCase):
         versions = [{"stream_state": "settled", "payload": {"structure": observed}}]
         result = self.resolver.resolve(source, versions, [])
         self.assertEqual(result[0]["children"][0]["children"], [svg])
-        self.assertEqual(result[1]["children"][0]["children"], [svg])
+        self.assertEqual(result[1]["children"][0]["children"], [])
         self.assertEqual(source[0]["children"][0]["children"], [])
         observed.append(observed[-1])
         ambiguous = self.resolver.resolve(source, versions, [])

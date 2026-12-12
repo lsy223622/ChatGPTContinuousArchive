@@ -1252,11 +1252,11 @@
     } else if (component === "icon") {
       var svg = Array.isArray(block.children) && block.children.find(function (child) { return child.kind === "svg"; });
       var iconName = iconAliases.get(options.name) || options.name;
-      if (svg) sanitizeMarkup(String(svg.markup || ""), node);
-      if (!node.querySelector("svg") && window.ccaIconShapes && Object.hasOwn(window.ccaIconShapes, iconName)) {
+      if (window.ccaIconShapes && Object.hasOwn(window.ccaIconShapes, iconName)) {
         sanitizeMarkup('<svg viewBox="0 0 24 24">' + window.ccaIconShapes[iconName] + '</svg>', node);
         node.querySelector("svg").classList.add("gen-symbol");
       }
+      if (!node.querySelector("svg") && svg) sanitizeMarkup(String(svg.markup || ""), node);
       if (!node.querySelector("svg")) node.remove();
       if (options.color === "success") node.style.color = "var(--mint-ink)";
       if (options.color === "tertiary") node.style.color = "var(--text-faint)";

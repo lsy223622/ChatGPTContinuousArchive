@@ -2,7 +2,7 @@
 // Tiny wrapper so scripts never depend on a global tsc or a pnpm/.bin shim.
 // The repository pins TypeScript 7.0.2 in devDependencies.
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -39,6 +39,11 @@ export function runTsc(projectDir, extraArgs = []) {
     console.error(`[build] tsc failed for ${path.relative(repoRoot, projectDir)} (exit ${result.status})`);
     process.exit(result.status ?? 1);
   }
+  // Use the same icon inventory in the content script and the VM tests.
+  const vendor = readFileSync(path.join(repoRoot, "services/archive/src/cca/web/vendor/lucide-icons.js"), "utf8");
+  const names = Object.keys(JSON.parse(vendor.slice(vendor.indexOf("{"), vendor.lastIndexOf("}") + 1)));
+  const adapter = path.join(buildJsDir, "adapters/chatgpt_dom.js");
+  writeFileSync(adapter, `const ccaBundledIcons = new Set(${JSON.stringify(names)});\n` + readFileSync(adapter, "utf8"));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

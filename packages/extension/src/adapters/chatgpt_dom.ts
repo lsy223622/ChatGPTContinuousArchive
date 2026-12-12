@@ -11,6 +11,8 @@
 //     * no URL or attachment bytes are archived, only reference metadata;
 //     * rich content is captured as structured blocks for raw preservation.
 // - Unknown/unsupported UI is reported, never silently turned into empty text.
+declare const ccaBundledIcons: ReadonlySet<string>;
+
 namespace CCA {
   export const CHATGPT_ADAPTER_ID = "chatgpt_dom";
   export const CHATGPT_ADAPTER_VERSION = "m2.4.3";
@@ -521,15 +523,20 @@ namespace CCA {
       }
       const tag = tagNameOf(node);
       if (tag === "svg") {
+        const options = attrText(node, "data-d-component") === "icon" ? layoutOptions(node) : null;
+        if (options) {
+          const name = /(?:^|\s)lucide-([a-z0-9-]+)(?=\s|$)/.exec(classNameOf(node))?.[1];
+          if (name) options.name = name;
+          if (name && ccaBundledIcons.has(name)) {
+            emit({ kind: "layout", component: "icon", options, children: [] });
+            return;
+          }
+        }
         const markup = markupOf(node as ElementLike);
         if (markup.length > 30000) warnings.push("svg_capture_limited");
         else if (markup.length > 0) {
-          if (attrText(node, "data-d-component") === "icon") {
-            const options = layoutOptions(node);
-            const name = /(?:^|\s)lucide-([a-z0-9-]+)(?=\s|$)/.exec(classNameOf(node));
-            if (name) options.name = name[1];
-            emit({ kind: "layout", component: "icon", options, children: [{ kind: "svg", markup }] });
-          } else emit({ kind: "svg", markup });
+          if (options) emit({ kind: "layout", component: "icon", options, children: [{ kind: "svg", markup }] });
+          else emit({ kind: "svg", markup });
         }
         return;
       }
