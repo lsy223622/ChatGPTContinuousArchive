@@ -847,9 +847,11 @@
         if (options.binding) label.firstElementChild.dataset.promptBinding = options.binding;
         group.appendChild(label);
       });
+      if (options.change) group.addEventListener("input", event => options.change(event.target.value));
       container.appendChild(group);
     } else if (block.component === "checkbox") {
       var checkbox = layoutChoice("checkbox", block, options.checked === true);
+      if (options.change) checkbox.addEventListener("input", event => options.change(event.target.checked));
       if (options.binding) checkbox.firstElementChild.dataset.promptBinding = options.binding;
       container.appendChild(checkbox);
     } else if (block.component === "input") {
@@ -859,6 +861,7 @@
       if (options.default != null) field.value = String(options.default);
       field.setAttribute("aria-label", heading?.textContent.trim() || field.placeholder || "答案");
       if (options.binding) field.dataset.promptBinding = options.binding;
+      if (options.change) field.addEventListener("input", () => options.change(field.value));
       container.appendChild(field);
     } else if (block.component === "textarea") {
       var area = el("textarea", "gen-local-textarea");
@@ -869,6 +872,7 @@
       if (options.default != null) area.value = String(options.default);
       area.setAttribute("aria-label", heading?.textContent.trim() || area.placeholder || "输入内容");
       if (options.binding) area.dataset.promptBinding = options.binding;
+      if (options.change) area.addEventListener("input", () => options.change(area.value));
       container.appendChild(area);
     } else if (block.component === "select") {
       var selectEl = el("select", "gen-local-select");
@@ -892,6 +896,7 @@
         }
         selectEl.appendChild(optionNode);
       });
+      if (options.change) selectEl.addEventListener("input", () => options.change(selectEl.value));
       container.appendChild(selectEl);
     } else if (block.component === "slider") {
       var sMin = Number(options.min);
@@ -944,6 +949,7 @@
         else if (ctrl.type !== "radio" || ctrl.checked) values.set(ctrl.dataset.promptBinding, ctrl.value);
       });
       var chunks = parts.map(function (part) {
+        if (typeof part === "function") return part();
         if (typeof part === "string") return part;
         if (part.join === "selected") return order.size ? Array.from(order).join(part.sep) : (part.empty || "");
         if (part.join && controls) {

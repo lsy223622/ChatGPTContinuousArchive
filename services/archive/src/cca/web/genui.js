@@ -1,13 +1,13 @@
 // Evaluate archived DIL expressions over data only. No host objects or callable properties.
 (function () {
   "use strict";
-  const priority = new Map([["&&",1],["===",2],["!==",2],["<",2],[">",2],["+",3],["-",3],["*",4],["/",4]]);
+  const priority = new Map([["||",0.5],["&&",1],["===",2],["!==",2],["<",2],[">",2],["+",3],["-",3],["*",4],["/",4]]);
   function requireValue(ok) {
     if (!ok) throw new Error("Unsupported GenUI expression");
   }
 
   function compile(source) {
-    const lex = /\s*("(?:[^"\\]|\\.)*"|`[^`]*`|\d+(?:\.\d+)?|[a-zA-Z_]\w*|===|!==|&&|=>|\.\.\.|\S)/gy;
+    const lex = /\s*("(?:[^"\\]|\\.)*"|`[^`]*`|\d+(?:\.\d+)?|[a-zA-Z_]\w*|===|!==|&&|\|\||=>|\.\.\.|\S)/gy;
     const tokens = [];
     source = source.trim();
     while (lex.lastIndex < source.length) {
@@ -73,6 +73,16 @@
         return () => literal;
       }
       const id = name();
+      if (id === "Object") {
+        expect("."); expect("keys"); expect("(");
+        const value = expression();
+        expect(")"); expect("."); expect("length");
+        return env => {
+          const record = value(env);
+          requireValue(record && typeof record === "object");
+          return Object.keys(record).length;
+        };
+      }
       if (id === "Math") {
         expect(".");
         const fn = new Map([["round", Math.round], ["min", Math.min], ["max", Math.max]]).get(name());
@@ -119,13 +129,15 @@
         } else if (take("[")) {
           const index = expression();
           expect("]");
-          value = env => field(left(env),index(env));
+          const optional = tokens[pos] === "||";
+          value = env => field(left(env),index(env),optional);
         } else {
           const op = tokens[pos];
           if (!(priority.get(op) > level)) break;
           pos++;
           const right = expression(priority.get(op));
           value = op === "&&" ? env => scalar(left(env)) && scalar(right(env))
+            : op === "||" ? env => scalar(left(env)) || scalar(right(env))
             : env => binary(op,scalar(left(env)),scalar(right(env)));
         }
       }
@@ -149,7 +161,8 @@
       typeof value === "string" && value.length <= 16384);
     return value;
   }
-  function field(object,key) {
+  function field(object,key,optional = false) {
+    if (optional && object && typeof object === "object" && Number.isInteger(key) && !Object.hasOwn(object,key)) return "";
     requireValue(object != null && typeof object !== "function" && Object.hasOwn(object, scalar(key)));
     return object[key];
   }
@@ -169,11 +182,14 @@
     const [first,second] = args;
     if (key === "toFixed" && Number.isFinite(value) && Number.isInteger(first) && first >= 0 && first <= 10)
       return value.toFixed(first);
+    if (typeof value === "string" && key === "toUpperCase") return scalar(value.toUpperCase());
+    if (typeof value === "string" && key === "indexOf") return value.indexOf(scalar(first));
     requireValue(Array.isArray(value) && value.length <= 512);
     if (key === "includes") return value.includes(scalar(first));
     if (key === "join") return scalar(value.map(scalar).join(scalar(first)));
     requireValue(typeof first === "function");
     if (key === "map") return value.map((x,i) => scalar(first(x,i)));
+    if (key === "find") return value.find(first);
     if (key === "filter") return value.filter(first);
     if (key === "reduce") return value.reduce((n,x) => scalar(first(n,x)),scalar(second));
     throw new Error("Unsupported GenUI operation");
@@ -229,6 +245,22 @@
       }).replace(/\{([^{}]+)\}/g, (_,s) => String(scalar(read(s,env)))
         .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll('"',"&quot;"));
     }
+    function bindField(item,source,env) {
+      const target = /^(\w+)(?:\[(.+)\])?(\s*\|\|\s*"")?$/.exec(source);
+      requireValue(target && spec.states.some(s => s.name === target[1]));
+      const key = target[2] && scalar(read(target[2],env));
+      const name = target[1];
+      const value = env.get(name);
+      const initial = key === undefined ? value : field(value,key,Boolean(target[3]));
+      requireValue(typeof initial === "string");
+      item.options.selected = item.options.default = initial;
+      item.options.change = next => {
+        const current = formState.get(name);
+        formState.set(name,key === undefined ? next : {...current,[key]:next});
+        if (item.component === "radio-group" && spec.conditional) refresh(formState);
+      };
+    }
+    const formState = new Map();
     function expand(nodes,env) {
       const output = [];
       for (const node of nodes) {
@@ -264,9 +296,35 @@
             }
           }
           for (const [key,source] of Object.entries(node.bindings || {})) {
-            if (key === "onClick" || key === "onChange") item.activate = action(source,env);
+            if (spec.prompt && ["onClick","onChange","disabled"].includes(key)) continue;
+            if (spec.prompt && key === "checked" && node.component === "checkbox") {
+              const match = /^(\w+)\.includes\((\w+)\)$/.exec(source);
+              requireValue(match && Array.isArray(formState.get(match[1])));
+              const value = scalar(read(match[2],env));
+              options.checked = formState.get(match[1]).includes(value);
+              options.change = checked => {
+                const list = formState.get(match[1]);
+                formState.set(match[1],checked ? [...list,value] : list.filter(x => x !== value));
+              };
+            } else if (spec.prompt && key === "value" && ["radio-group","select","textarea","input"].includes(node.component)) {
+              bindField(item,source,env);
+            } else if (spec.prompt && key === "options") {
+              const map = /^(\w+\.\w+)\.map\(\((\w+),(\w+)\)=>\(\{label:("[A-Z]+")\[\3\]\+("(?:[^"\\]|\\.)*")\+\2,value:\4\[\3\]\}\)\)$/.exec(source);
+              requireValue(map);
+              const labels = read(map[1],env);
+              const keys = JSON.parse(map[4]);
+              requireValue(Array.isArray(labels) && labels.length === keys.length);
+              options.options = labels.map((label,i) => ({value:keys[i],label:keys[i]+JSON.parse(map[5])+scalar(label)}));
+            } else if (key === "onClick" || key === "onChange") item.activate = action(source,env);
             else if (key === "options") options.options = JSON.parse(source);
             else options[key] = scalar(read(source,env));
+          }
+          if (spec.prompt && node.component === "button") {
+            options.prompt = [() => {
+              const local = new Map(env).set(budget,{left:10000});
+              for (const [name,value] of formState) local.set(name,value);
+              try { return scalar(read(spec.prompt,local)); } catch { return null; }
+            }];
           }
           output.push(item);
         }
@@ -276,7 +334,11 @@
     function refresh(state) {
       const env = new Map(Object.entries(spec.data));
       env.set(budget,{left:10000});
-      for (const field of spec.states) env.set(field.name,state ? state.get(field.name) : read(field.initial,env));
+      for (const field of spec.states) {
+        const initial = state ? state.get(field.name) : spec.prompt ? field.literal : read(field.initial,env);
+        if (spec.prompt && !state) formState.set(field.name,initial);
+        env.set(field.name,initial);
+      }
       for (const [name,source] of Object.entries(spec.computed)) {
         if (Array.isArray(source)) {
           env.set(name,source.map(row => Object.fromEntries(Object.entries(row).map(([key,value]) =>
@@ -286,6 +348,7 @@
       const focus = Array.from(root.querySelectorAll("input,button")).indexOf(document.activeElement);
       const next = document.createElement("div");
       draw(next,expand([model],env));
+      if (root.querySelector("details[open]") && next.querySelector("details")) next.querySelector("details").open = true;
       root.replaceChildren(...next.childNodes);
       root.querySelectorAll("input,button")[focus]?.focus({preventScroll:true});
     }

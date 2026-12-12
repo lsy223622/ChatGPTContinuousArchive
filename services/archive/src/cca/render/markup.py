@@ -264,7 +264,7 @@ def expand_svg_templates(markup: str) -> str:
 _MARKUP_TOKEN_RE = re.compile(
     r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*(?:\n|$)"
     r"|^(?P<indented> {4}|\t)[^\n]*(?:\n|$)"
-    r"|(?P<state>\{@body\s+const\s+\[\w+,\s*\w+\]\s*=\s*DIL\.useState\((?:\d+|\"\d+\")\)\})"
+    r'|(?P<state>\{@body\s+const\s+\[\w+,\s*\w+\]\s*=\s*DIL\.useState\((?:\d+|"(?:[^"\\\n]|\\.)*"|\{[^\n]*?\}|\[[^\n]*?\])\)\})'
     r"|(?P<collection>\{@body\s+const\s+\w+\s*=\s*\[\s*\{)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
     r"|(?P<pua>\ue200[^\ue201]+\ue201)"
@@ -1494,8 +1494,26 @@ def _live_layout(source: str) -> tuple[dict[str, Any], int] | None:
     if not end:
         return None
     region = source[start:end]
-    if ("GenUI.issueNewTurn" in region or
-            not re.search(r"<(?:segmented-control|pressable|checkbox)\b", region)):
+    prompt = None
+    if "GenUI.issueNewTurn" in region:
+        # Only take over data-driven forms the literal form reader cannot expand.
+        if not re.search(r"<(?:radio-group|select)\b", region) or region.count("GenUI.issueNewTurn") != 1:
+            return None
+        action = re.search(r"(?:onSubmit|onClick)=\{\s*\(\s*\)\s*=>\s*GenUI\.issueNewTurn\((.*?)\)\s*\}", region, re.S)
+        if not action or not (re.search(r'\.find\(|\.toUpperCase\(|===\s*"[^"]+"\s*\?', action[1])
+                              or ".map((" in action[1] and "||" in region and "<radio-group" in region
+                              or ".join(" in action[1] and "<checkbox" in region and "<radio-group" in region):
+            return None
+        prompt = action[1]
+        try:
+            for state in states:
+                state["literal"] = _object_literal(state["initial"])
+                if not isinstance(state["literal"], (str, dict, list)):
+                    return None
+        except (ValueError, RecursionError):
+            return None
+    elif (not initial and not re.fullmatch(r'\d+|"\d+"', states[0]["initial"])
+          or not re.search(r"<(?:segmented-control|pressable|checkbox)\b", region)):
         return None
     tree = _layout_tree(region, None, live=True)
     if tree is None:
@@ -1512,6 +1530,10 @@ def _live_layout(source: str) -> tuple[dict[str, Any], int] | None:
         tree = {"kind": "layout", "component": "box", "options": {"gap": 3}, "children": [tree, sibling]}
         end = limit
     tree["runtime"] = {"data": data, "states": states, "computed": computed}
+    if prompt:
+        tree["runtime"]["prompt"] = prompt
+        tree["runtime"]["conditional"] = "{#if" in region
+        tree["options"]["localForm"] = True
     return tree, end
 
 

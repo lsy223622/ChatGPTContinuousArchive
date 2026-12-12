@@ -142,6 +142,34 @@ test("Viewer preserves Markdown structure and renders math without network resou
         '  <button block onClick={()=>GenUI.issueNewTurn("Review:\\n"+words.map((w,i)=>`${i+1}. ${w}: ${answers[i]||"Pass"}`).join("\\n"))}>Preview words</button>',
         '</box>',
         "",
+        '{@body const fields=[{id:"q1",label:"First decision",opts:["Short","Long"]}]}',
+        '{@body const [answers,setAnswers]=DIL.useState({q1:"B"})}',
+        '{@body const [note,setNote]=DIL.useState("")}',
+        '<box><form onSubmit={()=>GenUI.issueNewTurn(fields.map(f=>f.id.toUpperCase()+":"+answers[f.id]+" "+f.opts["AB".indexOf(answers[f.id])]).join(",")+"/"+(note||"None"))}>',
+        '{#each fields as f}<box><label>{f.label}</label>',
+        '<select value={answers[f.id]} onChange={v=>setAnswers(p=>({...p,[f.id]:v}))} options={f.opts.map((s,i)=>({label:"AB"[i]+" · "+s,value:"AB"[i]}))}/></box>{/each}',
+        '<textarea value={note} onChange={setNote}/><button submit>Decision preview</button></form></box>',
+        "",
+        '{@body const [choice,setChoice]=DIL.useState("one")}',
+        '{@body const [custom,setCustom]=DIL.useState("")}',
+        '{@body const choices=[{value:"one",label:"Standard"},{value:"other",label:"Custom"}]}',
+        '<box><radio-group value={choice} onChange={setChoice}>{#each choices as opt}<radio value={opt.value}>{opt.label}</radio>{/each}</radio-group>',
+        '{#if choice==="other"}<textarea value={custom} onChange={setCustom}/>{/if}',
+        '<button onClick={()=>GenUI.issueNewTurn(choices.find(x=>x.value===choice).label+":"+(choice==="other"?custom:choice))}>Choice preview</button></box>',
+        "",
+        '{@body const qs=[{q:"Size",o:["Small","Large"]}]}',
+        '{@body const [answers,setAnswers]=DIL.useState({})}',
+        '<box><badge>{Object.keys(answers).length}/1</badge>{#each qs as q,i}',
+        '<radio-group value={answers[i]||""}>{#each q.o as opt}<radio value={opt}>{opt}</radio>{/each}</radio-group>',
+        '{#if i!==qs.length-1}<divider/>{/if}{/each}',
+        '<button onClick={()=>GenUI.issueNewTurn(qs.map((q,i)=>q.q+":"+(answers[i]||"Missing")).join(","))}>Size preview</button></box>',
+        "",
+        '{@body const [items,setItems]=DIL.useState(["A"])}',
+        '{@body const [mode,setMode]=DIL.useState("X")}',
+        '<box>{#each ["A","B"] as s}<checkbox checked={items.includes(s)}>{s}</checkbox>{/each}',
+        '<radio-group value={mode}><radio value="X">X</radio><radio value="Y">Y</radio></radio-group>',
+        '<button onClick={()=>GenUI.issueNewTurn(items.join("/")+" "+mode)}>Mixed preview</button></box>',
+        "",
         "![remote](https://example.invalid/image.png)",
         "",
         '<div><b onclick="return false">Safe HTML</b><img src="https://example.invalid/raw.png"></div>',
@@ -314,6 +342,27 @@ test("Viewer preserves Markdown structure and renders math without network resou
   assert.equal(await recall.locator(".gen-local-prompt p").textContent(), "Review:\n1. first: Pass\n2. second: New answer");
   assert.equal(await markdown.getByText("DIL.useState", {exact:false}).count(), 0);
   assert.equal(await markdown.locator(".widget-raw").count(), 0);
+  const decisions = markdown.locator(".gen-live").filter({hasText:"Decision preview"});
+  const decisionText = decisions.locator(".gen-local-prompt p");
+  assert.equal(await decisionText.textContent(), "Q1:B Long/None");
+  await decisions.locator("select").selectOption("A");
+  await decisions.locator("textarea").fill("memo");
+  assert.equal(await decisionText.textContent(), "Q1:A Short/memo");
+  const choices = markdown.locator(".gen-live").filter({hasText:"Choice preview"});
+  assert.equal(await choices.locator("textarea").count(), 0);
+  await choices.locator("summary").click();
+  await choices.getByText("Custom", {exact:true}).click();
+  await choices.locator("textarea").fill("manual");
+  assert.equal(await choices.locator("details[open] p").textContent(), "Custom:manual");
+  const size = markdown.locator(".gen-live").filter({hasText:"Size preview"});
+  assert.equal(await size.locator("details p").textContent(), "Size:Missing");
+  await size.getByText("Large", {exact:true}).click();
+  assert.equal(await size.locator("details p").textContent(), "Size:Large");
+  assert.match(await size.innerText(), /1\/1/);
+  const mixed = markdown.locator(".gen-live").filter({hasText:"Mixed preview"});
+  await mixed.getByText("B", {exact:true}).click();
+  await mixed.getByText("Y", {exact:true}).click();
+  assert.equal(await mixed.locator("details p").textContent(), "A/B Y");
   const fillRatio = () => markdown.locator(".gen-live").filter({hasText:"Three"})
     .locator('[data-layout="box"]:empty').evaluate(fill =>
       fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width);
