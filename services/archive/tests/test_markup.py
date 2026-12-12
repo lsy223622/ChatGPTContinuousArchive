@@ -174,6 +174,28 @@ After"""
         self.assertEqual("**First**\n\nFirst description.", first[0]["text"])
         self.assertEqual("Extra note.", first[1]["children"][0]["text"])
 
+    def test_literal_loop_resolves_icon_choices_per_item(self) -> None:
+        grid, = derive_structure(
+            '<grid>{#each ["Desktop","Mobile","Tablet"] as os}'
+            '<icon name={os==="Desktop"?"monitor":os==="Mobile"?"smartphone":"tablet"}/>'
+            '{/each}</grid>'
+        )
+        self.assertEqual([item["options"]["name"] for item in grid["children"]],
+                         ["monitor", "smartphone", "tablet"])
+
+    def test_carousel_keeps_slide_boundaries_and_link_labels(self) -> None:
+        carousel, = derive_structure(
+            '<carousel visibleItems={2}><carousel-item><AsyncImage aspectRatio="4/3"/>'
+            '<text><Link url="https://example.org/">Visit <icon name="arrow-up-right"/></Link></text>'
+            '</carousel-item><carousel-item>Second</carousel-item></carousel>'
+        )
+        first, second = carousel["children"]
+        self.assertEqual(first["children"][0]["options"]["aspectRatio"], "4:3")
+        link, icon = first["children"][1]["children"]
+        self.assertEqual(link["text"], "[Visit](<https://example.org/>)")
+        self.assertEqual(icon["component"], "icon")
+        self.assertEqual(second["children"][0]["text"], "Second")
+
     def test_each_layout_expands_indexed_literal_rows(self) -> None:
         block, = derive_structure(
             '<box>{#each [["01","Title","x < y"], ["02","Second","A & B"]] as item}'

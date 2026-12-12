@@ -980,6 +980,72 @@
     ["file-pdf", "file-text"], ["file-ms-word", "file-text"],
   ]);
 
+  function renderCarousel(container, block, images) {
+    var slides = block.children.filter(child => child.component === "carousel-item");
+    var wrapper = el("section", "gen-carousel");
+    var track = el("div", "gen-track");
+    track.setAttribute("aria-label", "轮播内容");
+    track.tabIndex = 0;
+    var count = Math.min(slides.length, 6, Math.max(1, parseInt(block.options.visibleItems, 10) || 1));
+    track.style.setProperty("--visible", count || 1);
+    var gap = String(block.options.gap ?? 3);
+    track.style.setProperty("--spacing", (/^\d{1,2}px$/.test(gap) ? gap : Math.min(48, Math.max(0, Number(gap) * 4)) + "px"));
+    var files = new Map();
+    for (var asset of images?.assets.values() || []) {
+      if (asset.url) files.set(asset.name, files.has(asset.name) ? null : asset);
+    }
+    slides.forEach(function (slide) {
+      var card = el("div", "gen-slide");
+      for (var child of slide.children) {
+        if (child.kind !== "markdown" || !child.text.includes("](sandbox:/")) {
+          renderBlocks(card, [child], images);
+          continue;
+        }
+        // Sandbox paths are not browser URLs. Resolve only unique files from this message.
+        var text = child.text.replace(/(!?)\[([^\]\n]*)\]\(sandbox:\/[^)\n]*\/([^/)\n]+)\)/g,
+          function (_, picture, label, filename) {
+            var file = files.get(filename);
+            if (picture) {
+              renderImageBlock(card, {asset_key:file?.key, alt:label}, images);
+              return "";
+            }
+            if (file) {
+              card.appendChild(renderAsset(file));
+              images.used.add(file.key);
+            }
+            return file ? "" : label + "（未归档）";
+          });
+        if (text.trim() && text.trim() !== "·") renderMarkdown(card, text);
+      }
+      track.appendChild(card);
+    });
+    wrapper.appendChild(track);
+    container.appendChild(wrapper);
+    if (slides.length < 2) return;
+    var controls = el("div", "gen-carousel-controls");
+    function arrow(direction, label) {
+      var button = el("button", "", direction < 0 ? "‹" : "›");
+      button.type = "button";
+      button.setAttribute("aria-label", label);
+      button.onclick = function () {
+        var step = track.children[1].offsetLeft - track.children[0].offsetLeft;
+        track.scrollBy({left: step * direction});
+      };
+      controls.appendChild(button);
+      return button;
+    }
+    var previous = arrow(-1, "上一张");
+    var next = arrow(1, "下一张");
+    function sync() {
+      previous.disabled = track.scrollLeft <= 1;
+      next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 1;
+      controls.hidden = previous.disabled && next.disabled;
+    }
+    wrapper.appendChild(controls);
+    track.addEventListener("scroll", sync);
+    new ResizeObserver(sync).observe(track);
+  }
+
   function renderLayout(container, block, images) {
     if (block.runtime) {
       var root = el("div", "gen-live");
@@ -1000,6 +1066,10 @@
     var options = block.options || {};
     if (["radio-group", "checkbox", "button", "input", "textarea", "select", "slider"].includes(component)) {
       renderLayoutControl(container, block);
+      return;
+    }
+    if (component === "carousel") {
+      renderCarousel(container, block, images);
       return;
     }
     if (component === "tabs") {

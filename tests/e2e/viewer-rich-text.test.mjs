@@ -73,6 +73,8 @@ test("Viewer preserves Markdown structure and renders math without network resou
         '<form onSubmit={()=>GenUI.issueNewTurn("Note: "+(note.trim()||"Empty"))}>',
         '<input value={note} onChange={setNote} placeholder="Extra note"/>',
         '<row><button submit block>Save note</button></row></form>',
+        '<carousel visibleItems={2} gap={3}><carousel-item>First card</carousel-item>',
+        '<carousel-item>Second card</carousel-item><carousel-item>Third card</carousel-item></carousel>',
         '<list marker="number" connector="solid" gap={2}>',
         "  <list-item>",
         "    **Structured step**",
@@ -352,6 +354,12 @@ test("Viewer preserves Markdown structure and renders math without network resou
   });
   assert.deepEqual(rejected, [true, true, true, true]);
   const email = markdown.getByRole("checkbox", {name: /Email/});
+  const carousel = markdown.locator(".gen-carousel");
+  assert.equal(await carousel.locator(".gen-slide").count(), 3);
+  await carousel.getByRole("button", {name:"下一张"}).click();
+  assert.ok(await carousel.locator(".gen-track").evaluate(track => track.scrollLeft > 0));
+  await carousel.getByRole("button", {name:"上一张"}).click();
+  assert.equal(await carousel.locator(".gen-track").evaluate(track => track.scrollLeft), 0);
   const note = markdown.getByPlaceholder("Extra note");
   const noteForm = note.locator("xpath=ancestor::*[@data-local-form]");
   await noteForm.getByText("查看完整提交文本").click();

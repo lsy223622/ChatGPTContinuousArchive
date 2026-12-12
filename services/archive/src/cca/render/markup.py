@@ -202,6 +202,23 @@ def _percent_width(match: re.Match[str], variable: str, item: dict[str, Any]) ->
     return f'width="{_format_number(value)}%"'
 
 
+def _loop_icon_names(template: str, variable: str, value: str) -> str:
+    """Resolve chained literal choices in an icon name inside a string loop."""
+    choice = re.compile(rf'{re.escape(variable)}\s*===\s*"([^"]*)"\s*\?\s*"([\w-]+)"\s*:\s*')
+
+    def resolve(match: re.Match[str]) -> str:
+        source = match[1].strip()
+        result = None
+        while branch := choice.match(source):
+            if result is None and branch[1] == value:
+                result = branch[2]
+            source = source[branch.end():]
+        default = re.fullmatch(r'"([\w-]+)"', source)
+        return f'name="{result or default[1]}"' if default else match[0]
+
+    return re.sub(r'\bname=\{([^{}]+)\}', resolve, template)
+
+
 def expand_svg_templates(markup: str) -> str:
     """Expand literal GenUI rows for both layouts and SVGs without running code."""
 
@@ -218,6 +235,8 @@ def expand_svg_templates(markup: str) -> str:
                 template = _PERCENT_WIDTH_RE.sub(lambda m: _percent_width(m, variable, item), body)
             elif isinstance(item, str) and "<radio" in body:
                 template = body.replace("value={" + variable + "}", 'value="' + html_escape(item) + '"')
+            if isinstance(item, str) and "<icon" in template:
+                template = _loop_icon_names(template, variable, item)
             if index_name:
                 # Resolve separators against the current row, before inserting any labels.
                 template = re.sub(
@@ -249,7 +268,7 @@ _MARKUP_TOKEN_RE = re.compile(
     r"|(?P<collection>\{@body\s+const\s+\w+\s*=\s*\[\s*\{)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
     r"|(?P<pua>\ue200[^\ue201]+\ue201)"
-    r"|<(?:svg|box|row|grid|form|CodeBlock|WritingBlock|AsyncImageGroup|list|card|callout|progress|tabs)(?=[\s/>])",
+    r"|<(?:svg|box|row|grid|form|CodeBlock|WritingBlock|AsyncImageGroup|list|card|callout|progress|tabs|carousel)(?=[\s/>])",
     re.IGNORECASE | re.MULTILINE,
 )
 _TICK_RUN_RE = re.compile(r"`+")
@@ -899,7 +918,7 @@ def _parse_widget(
 
 
 _LAYOUT_NAMES = frozenset({
-    "table", "table-row", "table-cell",
+    "carousel", "carousel-item", "table", "table-row", "table-cell",
     "box", "form", "row", "column", "grid", "grid-item", "text", "title", "caption",
     "icon", "spacer", "divider", "asyncimage", "asyncimagegroup", "br", "col", "badge", "svg", "list", "list-item",
     "pressable", "segmented-control", "label", "radio-group", "radio", "checkbox", "button", "input",
@@ -911,7 +930,7 @@ _LAYOUT_TAG_RE = re.compile(
 )
 _WRITING_END_RE = re.compile(r"</WritingBlock\s*>", re.IGNORECASE)
 _LAYOUT_PROPS = frozenset({
-    "align", "aspectRatio", "background", "color", "columns", "connector", "direction", "flex",
+    "visibleItems", "align", "aspectRatio", "background", "color", "columns", "connector", "direction", "flex",
     "gap", "height", "justify", "marker", "max", "maxWidth", "min", "minHeight",
     "name", "padding", "percent", "placeholder", "radius", "rows", "size", "span",
     "step", "textAlign", "theme", "title", "value", "variant", "weight", "width",
@@ -1268,6 +1287,12 @@ def _layout_tree(
     control_state: tuple[dict[str, str], dict[str, bool], dict[str, list[str]], dict[str, int]] | None = None,
     *, live: bool = False,
 ) -> dict[str, Any] | None:
+    if "<Link " in region:
+        def paired_link(match: re.Match[str]) -> str:
+            label = match[2].strip()
+            return (_reference_link(match[1], label) or html_escape(label)) + (match[3] or "")
+
+        region = re.sub(r'<Link\s+url="([^"]+)">\s*([^<]*)(<icon\b[^>]*?/>)?\s*</Link>', paired_link, region)
     if not live:
         region = expand_svg_templates(region)
     if len(region) > MAX_SVG_MARKUP:
@@ -1325,6 +1350,8 @@ def _layout_tree(
             stack.pop()
             continue
         options = _layout_options(tag)
+        if name == "asyncimage" and re.fullmatch(r"\d{1,3}/\d{1,3}", options.get("aspectRatio", "")):
+            options["aspectRatio"] = options["aspectRatio"].replace("/", ":")
         if name in {"radio-group", "radio", "checkbox", "button", "input", "textarea", "select", "option", "slider"} and control_state is not None:
             control = _layout_control_options(name, tag, *control_state)
             if control is None:
@@ -1605,7 +1632,7 @@ def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, 
                 index = close.end()
                 continue
         if _BOX_OPEN_RE.match(text, index) or token.group().lower().startswith(
-            ("<form", "<asyncimagegroup", "<list", "<row", "<grid", "<card", "<callout", "<progress", "<tabs")
+            ("<form", "<asyncimagegroup", "<list", "<row", "<grid", "<card", "<callout", "<progress", "<tabs", "<carousel")
         ):
             layout_end = _balanced_layout_end(text, index)
             start, end = (index, layout_end) if layout_end else _find_region(text, index)
