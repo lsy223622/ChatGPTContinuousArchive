@@ -475,6 +475,7 @@
     }
     var submit = String(block.submit || "").trim();
     if (submit) { box.appendChild(el("p", "widget-submit", submit)); }
+    renderPrompt(box, box, block.prompt, block.controls);
     container.appendChild(box);
   }
 
@@ -579,6 +580,7 @@
       }
       function reset(restore) {
         box.querySelectorAll("input").forEach(function (input) { input.checked = restore && input.defaultChecked; });
+        box.dispatchEvent(new Event("input"));
         update();
       }
       action("恢复推荐", function () { reset(true); });
@@ -873,32 +875,56 @@
       if (options.block) button.classList.add("is-block");
       container.appendChild(button);
       var form = container.closest("[data-local-form]");
-      if (!form || !Array.isArray(options.prompt) || !options.prompt.length) return;
-      var details = el("details", "gen-local-prompt");
-      var prompt = el("p");
-      details.append(el("summary", "", "查看完整提交文本"), prompt);
-      container.appendChild(details);
-      function updatePrompt() {
-        var values = new Map();
-        form.querySelectorAll("input[data-prompt-binding], textarea[data-prompt-binding], select[data-prompt-binding]").forEach(function (ctrl) {
-          if (ctrl.type === "checkbox") values.set(ctrl.dataset.promptBinding, String(ctrl.checked));
-          else if (ctrl.type !== "radio" || ctrl.checked) values.set(ctrl.dataset.promptBinding, ctrl.value);
-        });
-        var chunks = options.prompt.map(function (part) {
-          if (typeof part === "string") return part;
-          var value = values.get(part?.binding) ?? part?.default;
-          if (value === undefined) return null;
-          if (part.values) {
-            return Object.prototype.hasOwnProperty.call(part.values, value) ? part.values[value] : null;
-          }
-          return value === "" && typeof part.empty === "string" ? part.empty : value;
-        });
-        prompt.textContent = chunks.every(function (chunk) { return typeof chunk === "string"; })
-          ? chunks.join("") : "当前选项的完整提交文本未归档。";
-      }
-      form.addEventListener("input", updatePrompt);
-      queueMicrotask(updatePrompt);
+      renderPrompt(container, form, options.prompt);
     }
+  }
+
+  function renderPrompt(container, form, parts, controls) {
+    if (!form || !Array.isArray(parts) || !parts.length) return;
+    var details = el("details", "gen-local-prompt");
+    var prompt = el("p");
+    details.append(el("summary", "", "查看完整提交文本"), prompt);
+    container.appendChild(details);
+    var order = new Set(controls?.[0]?.defaults || []);
+    function updatePrompt(event) {
+      if (event?.target.type === "checkbox") {
+        if (event.target.checked) order.add(event.target.value);
+        else order.delete(event.target.value);
+      }
+      var values = new Map();
+      form.querySelectorAll("input[data-prompt-binding], textarea[data-prompt-binding], select[data-prompt-binding]").forEach(function (ctrl) {
+        if (ctrl.type === "checkbox") values.set(ctrl.dataset.promptBinding, String(ctrl.checked));
+        else if (ctrl.type !== "radio" || ctrl.checked) values.set(ctrl.dataset.promptBinding, ctrl.value);
+      });
+      var chunks = parts.map(function (part) {
+        if (typeof part === "string") return part;
+        if (part.join === "selected") return order.size ? Array.from(order).join(part.sep) : (part.empty || "");
+        if (part.join && controls) {
+          var inputs = form.querySelectorAll("input");
+          var lines = [];
+          var index = 0;
+          for (var control of controls) {
+            for (var option of control.options) {
+              var input = inputs[index++];
+              if (input.checked === (part.join === "excluded")) continue;
+              var key = part.join === "answers" ? control.question : option.value;
+              lines.push(key + part.glue + option.label);
+            }
+          }
+          return lines.join(part.sep);
+        }
+        var value = values.get(part?.binding) ?? part?.default;
+        if (value === undefined) return null;
+        if (part.values) {
+          return Object.prototype.hasOwnProperty.call(part.values, value) ? part.values[value] : null;
+        }
+        return value === "" && typeof part.empty === "string" ? part.empty : value;
+      });
+      prompt.textContent = chunks.every(function (chunk) { return typeof chunk === "string"; })
+        ? chunks.join("") : "当前选项的完整提交文本未归档。";
+    }
+    form.addEventListener("input", updatePrompt);
+    queueMicrotask(updatePrompt);
   }
 
   // Local 24-unit line icons. Only these constant paths enter the SVG.

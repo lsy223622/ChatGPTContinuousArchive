@@ -889,6 +889,7 @@ input[type="search"]::placeholder { color: var(--text-faint); }
 }
 .gen-local-submit.is-block { align-self: stretch; }
 .gen-local-prompt { font-size: 0.9em; }
+.widget-box > .gen-local-prompt { margin-top: 0.65rem; }
 .gen-local-prompt summary { color: var(--text-muted); cursor: pointer; }
 .gen-local-prompt p { margin-top: 0.45rem; white-space: pre-wrap; }
 

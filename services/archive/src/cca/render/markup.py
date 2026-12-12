@@ -892,6 +892,7 @@ def _parse_widget(
         "kind": "widget",
         "controls": controls,
         "submit": _submit_label(region),
+        "prompt": _selection_prompt(region) if len(controls) == 1 and controls[0]["type"] == "checkbox-group" else [],
     }
 
 
@@ -1083,9 +1084,39 @@ def _expand_indexed_fields(
     return _INDEXED_LOOP_RE.sub(expand, region)
 
 
+def _selection_prompt(region: str, collection: str = "") -> list[str | dict[str, Any]]:
+    """Read the visible form's join expressions without executing archived handlers."""
+    for button in re.finditer(r"<button\b", region):
+        action = _attrs(_tag_html(region[button.start():])).get("onClick~expr", "")
+        if "GenUI.issueNewTurn" in action:
+            break
+    else:
+        return []
+    binding = re.search(r"checked=\{(\w+)\.includes\(|value=\{(\w+)\[\w+\.id\]\}", region)
+    if not binding or len(action) > 8000:
+        return []
+    state = binding[1] or binding[2]
+    if not collection:
+        expr = (rf"(?:\({state}\.length\s*\?\s*)?{state}\.join\((?P<sep>{_SUBMIT_STRING})\)"
+                rf"(?:\s*:\s*(?P<empty>{_SUBMIT_STRING})\))?")
+        kind = "selected"
+    elif binding[1]:
+        expr = (rf"{collection}\.flatMap\((\w+)=>\1\.items\.filter\((\w+)=>(?P<neg>!?){state}"
+                r"\.includes\(\2\[0\]\)\)\.map\((\w+)=>\4\[0\]\+"
+                rf"(?P<glue>{_SUBMIT_STRING})\+\4\[1\]\)\)\.join\((?P<sep>{_SUBMIT_STRING})\)")
+        kind = "items"
+    else:
+        expr = (rf"{collection}\.map\((\w+)=>\1\.title\+(?P<glue>{_SUBMIT_STRING})\+"
+                rf"\1\.options\.find\((\w+)=>\3\.value==={state}\[\1\.id\]\)\.label\)"
+                rf"\.join\((?P<sep>{_SUBMIT_STRING})\)")
+        kind = "answers"
+    return _literal_submit_parts(action, {}, {}, {}, {}, selection=(kind, re.compile(expr)))
+
+
 def _literal_submit_parts(
     action: str, strings: dict[str, str], booleans: dict[str, bool],
     arrays: dict[str, list[str]], fields: dict[str, int],
+    *, selection: tuple[str, re.Pattern[str]] | None = None,
 ) -> list[str | dict[str, Any]]:
     if len(action) > 8000:
         return []
@@ -1096,11 +1127,16 @@ def _literal_submit_parts(
     remaining = match.group(1).strip()
     while remaining:
         indexed = _INDEXED_SUBMIT_RE.match(remaining)
-        term = indexed or _SUBMIT_TERM_RE.match(remaining)
+        joined = selection[1].match(remaining) if selection else None
+        term = joined or indexed or _SUBMIT_TERM_RE.match(remaining)
         if term is None:
             return []
         tokens = term.groupdict()
-        if indexed:
+        if joined and selection:
+            part = {key: _unescape(value[1:-1]) for key, value in tokens.items() if value and key != "neg"}
+            part["join"] = "excluded" if tokens.get("neg") else selection[0]
+            parts.append(part)
+        elif indexed:
             words = arrays.get(tokens["list"], [])
             if not words or len(words) != fields.get(tokens["array"]):
                 return []
@@ -1341,7 +1377,8 @@ def _collection_widget(source: str) -> tuple[dict[str, Any], int] | None:
         controls.append(control)
     title = re.search(r"<title\b[^>]*>([^<]+)</title>", region)
     return {"kind": "widget", "grouped": True, "question": title[1] if title else "",
-            "controls": controls, "submit": _submit_label(region)}, end
+            "controls": controls, "submit": _submit_label(region),
+            "prompt": _selection_prompt(region, name)}, end
 
 
 def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, Any]]:

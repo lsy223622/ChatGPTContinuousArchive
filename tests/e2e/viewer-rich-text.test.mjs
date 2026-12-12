@@ -44,7 +44,8 @@ test("Viewer preserves Markdown structure and renders math without network resou
         '{@body const defaults = groups.flatMap(g=>g.items.filter(i=>i[2]).map(i=>i[0]))}',
         '{@body const [selected,setSelected] = DIL.useState(defaults)}',
         '<box><title>Features</title>{#each groups as g}{#each g.items as it}',
-        '<checkbox checked={selected.includes(it[0])}>{it[1]}</checkbox>{/each}{/each}</box>',
+        '<checkbox checked={selected.includes(it[0])}>{it[1]}</checkbox>{/each}{/each}',
+        '<button onClick={()=>GenUI.issueNewTurn("Keep: "+groups.flatMap(g=>g.items.filter(i=>selected.includes(i[0])).map(i=>i[0]+" "+i[1])).join(", ")+"; Skip: "+groups.flatMap(g=>g.items.filter(i=>!selected.includes(i[0])).map(i=>i[0]+" "+i[1])).join(", "))}>Go</button></box>',
         "",
         '<box align="center"><icon name="monitor"/> Inline label</box>',
         '<box align="center"><icon name="database"/><text>Stacked label</text></box>',
@@ -294,12 +295,19 @@ test("Viewer preserves Markdown structure and renders math without network resou
     assert.equal(await box.evaluate(x => getComputedStyle(x).flexDirection), direction);
   }
   assert.ok(await email.isChecked());
+  const checklist = email.locator("xpath=ancestor::div[contains(@class,'widget-box')]");
+  await checklist.getByText("查看完整提交文本").click();
+  const preview = checklist.locator(".gen-local-prompt p");
+  assert.equal(await preview.textContent(), "Keep: A1 Email; Skip: A2 RSS");
   await markdown.getByRole("checkbox", {name: /RSS/}).check();
+  assert.equal(await preview.textContent(), "Keep: A1 Email, A2 RSS; Skip: ");
   assert.equal(await markdown.locator(".widget-question > .group-count").first().textContent(), "已选 2 / 2");
   await markdown.getByText("全部清空", {exact:true}).click();
   assert.ok(!(await email.isChecked()));
+  assert.equal(await preview.textContent(), "Keep: ; Skip: A1 Email, A2 RSS");
   await markdown.getByText("恢复推荐", {exact:true}).click();
   assert.ok(await email.isChecked());
+  assert.equal(await preview.textContent(), "Keep: A1 Email; Skip: A2 RSS");
   assert.equal(await dom.locator("p code").textContent(), "npm test");
   assert.equal(await dom.locator("strong").textContent(), "now");
   assert.equal(await markdown.locator(".writing-block strong").textContent(), "Separate draft");

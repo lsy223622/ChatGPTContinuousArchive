@@ -311,6 +311,12 @@ After"""
 
         selected, = derive_structure(CHECKBOX_LOOP.replace("useState([])", 'useState(["定期修剪"])'))
         self.assertEqual(selected["controls"][0]["defaults"], ["定期修剪"])
+        self.assertEqual(selected["prompt"], ["养护记录：", {"join": "selected", "sep": "、"}])
+        conditional = CHECKBOX_LOOP.replace('features.join("、")', '(features.length?features.join(","):"None")')
+        widget, = derive_structure(conditional)
+        self.assertEqual(widget["prompt"][1], {"join": "selected", "sep": ",", "empty": "None"})
+        unsupported, = derive_structure(conditional.replace("features.join", "other.join"))
+        self.assertEqual(unsupported["prompt"], [])
 
     def test_grouped_decisions_preserve_defaults_and_surrounding_text(self) -> None:
         form = """{@body const questions=[
@@ -319,11 +325,14 @@ After"""
 {@body const [answers,setAnswers]=DIL.useState({mode:"b"})}
 <box>{#each questions as q,i}<radio-group value={answers[q.id]}>
 {#each q.options as opt}<radio value={opt.value}>{opt.label}</radio>{/each}
-</radio-group>{/each}</box>"""
+</radio-group>{/each}
+<button onClick={()=>GenUI.issueNewTurn("Chosen: "+questions.map(q=>q.title+": "+q.options.find(o=>o.value===answers[q.id]).label).join(";"))}>Go</button>
+</box>"""
         before, widget, after = derive_structure("Before\n" + form + "\nAfter")
         self.assertIn("Before", str(before))
         self.assertIn("After", str(after))
         self.assertTrue(widget["grouped"])
+        self.assertEqual(widget["prompt"], ["Chosen: ", {"join": "answers", "glue": ": ", "sep": ";"}])
         control, = widget["controls"]
         self.assertEqual(control["description"], "pick, one: value")
         self.assertEqual(control["default"], "b")
