@@ -318,6 +318,26 @@ After"""
         unsupported, = derive_structure(conditional.replace("features.join", "other.join"))
         self.assertEqual(unsupported["prompt"], [])
 
+    def test_live_schedule_preserves_loop_scope_and_fenced_examples(self) -> None:
+        form = """{@body const days = [
+{day:"A",tasks:["One","Two"]},{day:"B",tasks:["Three"]}]}
+{@body const [open,setOpen] = DIL.useState("A")}
+<box>{#each days as day,i}
+<pressable onClick={()=>setOpen(day.day)}>
+{day.day}
+{#if open===day.day}{#each day.tasks as task}<text>{task}</text>{/each}{/if}
+</pressable>
+{#if i<days.length-1}<divider/>{/if}
+{/each}</box>"""
+        before, layout, after = derive_structure("Start\n" + form + "\nEnd")
+        self.assertEqual((before["text"], after["text"]), ("Start", "End"))
+        self.assertEqual(layout["runtime"]["data"]["days"][1]["tasks"], ["Three"])
+        press, separator = layout["children"][0]["children"]
+        self.assertEqual(press["bindings"]["onClick"], "()=>setOpen(day.day)")
+        self.assertEqual(separator["expression"], "i<days.length-1")
+        code, = derive_structure("~~~\n" + form + "\n~~~")
+        self.assertEqual(code["kind"], "markdown")
+
     def test_grouped_decisions_preserve_defaults_and_surrounding_text(self) -> None:
         form = """{@body const questions=[
 {id:"mode",title:"Mode",desc:"pick, one: value",options:[

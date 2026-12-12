@@ -49,6 +49,15 @@ test("Viewer preserves Markdown structure and renders math without network resou
         "",
         '<box align="center"><icon name="monitor"/> Inline label</box>',
         '<box align="center"><icon name="database"/><text>Stacked label</text></box>',
+        '{@body const [count,change]=DIL.useState(2)}',
+        '{@body const ratio=count/2}',
+        '<box><segmented-control options={[{"label":"Two","value":"2"},{"label":"Three","value":"3"}]} value={String(count)} onChange={v=>change(Number(v))}/>',
+        '<text>{Math.round(15*ratio)} ml</text></box>',
+        '{@body const days = [{id:"A",tasks:["First task"]},{id:"B",tasks:["Second task"]}]}',
+        '{@body const [open,setOpen]=DIL.useState("A")}',
+        '<box>{#each days as day,i}<pressable onClick={()=>setOpen(open===day.id?"":day.id)}>',
+        '<text>Plan {day.id}</text>{#if open===day.id}{#each day.tasks as task}<text>{task}</text>{/each}{/if}',
+        '</pressable>{#if i<days.length-1}<divider/>{/if}{/each}</box>',
         '<list marker="number" connector="solid" gap={2}>',
         "  <list-item>",
         "    **Structured step**",
@@ -288,6 +297,13 @@ test("Viewer preserves Markdown structure and renders math without network resou
   assert.equal(await recall.locator(".gen-local-prompt p").textContent(), "Review:\n1. first: Pass\n2. second: New answer");
   assert.equal(await markdown.getByText("DIL.useState", {exact:false}).count(), 0);
   assert.equal(await markdown.locator(".widget-raw").count(), 0);
+  await markdown.getByRole("button", {name:"Three", exact:true}).click();
+  assert.equal(await markdown.getByText("23 ml", {exact:true}).count(), 1);
+  assert.equal(await markdown.getByText("First task").count(), 1);
+  await markdown.getByRole("button", {name:/Plan B/}).click();
+  assert.equal(await markdown.getByText("First task").count(), 0);
+  assert.equal(await markdown.getByText("Second task").count(), 1);
+  assert.equal(await markdown.locator(".gen-live hr").count(), 1);
   const email = markdown.getByRole("checkbox", {name: /Email/});
   assert.equal(await email.evaluate(x => getComputedStyle(x).borderRadius), "50%");
   for (const [label, direction] of [["Inline label", "row"], ["Stacked label", "column"]]) {

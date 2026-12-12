@@ -245,6 +245,7 @@ def expand_svg_templates(markup: str) -> str:
 _MARKUP_TOKEN_RE = re.compile(
     r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*(?:\n|$)"
     r"|^(?P<indented> {4}|\t)[^\n]*(?:\n|$)"
+    r"|(?P<numeric>\{@body\s+const\s+\[\w+,\s*\w+\]\s*=\s*DIL\.useState\(\d+\)\})"
     r"|(?P<collection>\{@body\s+const\s+\w+\s*=\s*\[\s*\{)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
     r"|(?P<pua>\ue200[^\ue201]+\ue201)"
@@ -901,7 +902,7 @@ _LAYOUT_NAMES = frozenset({
     "table", "table-row", "table-cell",
     "box", "form", "row", "column", "grid", "grid-item", "text", "title", "caption",
     "icon", "spacer", "divider", "asyncimage", "asyncimagegroup", "br", "col", "badge", "svg", "list", "list-item",
-    "label", "radio-group", "radio", "checkbox", "button", "input",
+    "pressable", "segmented-control", "label", "radio-group", "radio", "checkbox", "button", "input",
     "textarea", "select", "option", "slider", "card", "callout", "progress", "tabs", "tab",
 })
 _LAYOUT_TAG_RE = re.compile(
@@ -1251,23 +1252,43 @@ def _layout_control_options(
     }
 
 
+_LIVE_TAG_RE = re.compile(
+    _LAYOUT_TAG_RE.pattern + r"|\{([#/])(each|if)\b([^{}]*)\}", re.IGNORECASE,
+)
+_LIVE_PROPS = _LAYOUT_PROPS | {"onClick", "onChange", "checked", "disabled", "options", "lineThrough"}
+
+
 def _layout_tree(
     region: str, citation_sources: Any,
     control_state: tuple[dict[str, str], dict[str, bool], dict[str, list[str]], dict[str, int]] | None = None,
+    *, live: bool = False,
 ) -> dict[str, Any] | None:
-    # The same literal-loop grammar used for diagrams also powers color grids.
-    region = expand_svg_templates(region)
+    if not live:
+        region = expand_svg_templates(region)
     if len(region) > MAX_SVG_MARKUP:
         return None
     stack: list[dict[str, Any]] = [{"children": []}]
     cursor = 0
-    while (match := _LAYOUT_TAG_RE.search(region, cursor)) is not None:
+    tags = _LIVE_TAG_RE if live else _LAYOUT_TAG_RE
+    while (match := tags.search(region, cursor)) is not None:
         prose = dedent(_clean_markdown(region[cursor:match.start()], citation_sources)).strip()
         if prose:
             if re.search(r"<(?:Link|Cite|Entity)(?=[\s/>])", prose, re.IGNORECASE):
                 stack[-1]["children"].extend(derive_structure(prose, citation_sources))
             else:
                 stack[-1]["children"].append({"kind": "markdown", "text": prose})
+        if len(stack) > 32:
+            return None
+        if live and match[3]:
+            cursor = match.end()
+            if match[3] == "/":
+                if len(stack) < 2 or stack.pop()["component"] != match[4]:
+                    return None
+            else:
+                branch = {"component": match[4], "expression": match[5].strip(), "children": []}
+                stack[-1]["children"].append(branch)
+                stack.append(branch)
+            continue
         tag = _tag_html(region[match.start():])
         name = match.group(2).lower()
         if name == "form":
@@ -1294,6 +1315,12 @@ def _layout_tree(
                 return None
             options.update(control)
         node = {"kind": "layout", "component": name, "options": options, "children": []}
+        if live:
+            node["bindings"] = {
+                key.removesuffix("~expr"): value for key, value in _attrs(tag).items()
+                if key.endswith("~expr") and key.removesuffix("~expr") in _LIVE_PROPS
+                and not (key == "padding~expr" and value.startswith("{"))
+            }
         stack[-1]["children"].append(node)
         if not tag.endswith("/>") and name != "br":
             stack.append(node)
@@ -1381,6 +1408,48 @@ def _collection_widget(source: str) -> tuple[dict[str, Any], int] | None:
             "prompt": _selection_prompt(region, name)}, end
 
 
+_LIVE_STATE = re.compile(
+    r"\{@body\s+const\s+\[(\w+),\s*(\w+)\]\s*=\s*DIL\.useState\(([^\n]+?)\)\}\s*"
+)
+_LIVE_CONST = re.compile(r"\{@body\s+const\s+(\w+)\s*=\s*([^\n{}]+)\}\s*")
+
+
+def _live_layout(source: str) -> tuple[dict[str, Any], int] | None:
+    """Keep expressions and loop scopes intact for the local viewer runtime."""
+    start = 0
+    data = {}
+    initial = re.match(r"\{@body\s+const\s+(\w+)\s*=\s*(\[.*?\])\}\s*(?=\{@body\s+const\s+\[)", source, re.S)
+    if initial:
+        try:
+            data[initial[1]] = _object_literal(initial[2])
+        except (ValueError, RecursionError):
+            return None
+        start = initial.end()
+    state = _LIVE_STATE.match(source, start)
+    if not state:
+        return None
+    start = state.end()
+    computed = {}
+    while derived := _LIVE_CONST.match(source, start):
+        computed[derived[1]] = derived[2]
+        start = derived.end()
+    if not source.startswith("<box", start):
+        return None
+    end = _balanced_layout_end(source, start)
+    if not end:
+        return None
+    region = source[start:end]
+    if ("<svg" in region or "GenUI.issueNewTurn" in region or
+            not re.search(r"<(?:segmented-control|pressable|checkbox)\b", region)):
+        return None
+    tree = _layout_tree(region, None, live=True)
+    if tree is None:
+        return None
+    tree["runtime"] = {"data": data, "state": state[1], "setter": state[2],
+                       "initial": state[3], "computed": computed}
+    return tree, end
+
+
 def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, Any]]:
     """Convert provider authoring markup into renderable structure blocks."""
     if not text or not text.strip():
@@ -1432,8 +1501,9 @@ def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, 
             buffer.append(text[index:end])
             index = end
             continue
-        if token.group("collection"):
-            collection = _collection_widget(text[index:index + MAX_SVG_MARKUP])
+        if token.group("collection") or token.group("numeric"):
+            source = text[index:index + MAX_SVG_MARKUP]
+            collection = _collection_widget(source) or _live_layout(source)
             if collection:
                 flush()
                 widget, length = collection

@@ -782,6 +782,45 @@
     return label;
   }
 
+  function renderLiveControl(container, block, images) {
+    var options = block.options;
+    if (block.component === "segmented-control") {
+      var group = el("div", "gen-segments");
+      options.options.forEach(function (entry) {
+        var choice = el("button", "", entry.label);
+        choice.type = "button";
+        choice.setAttribute("aria-pressed", String(entry.value === options.value));
+        choice.onclick = function () { block.activate(entry.value); };
+        group.appendChild(choice);
+      });
+      container.appendChild(group);
+    } else if (block.component === "checkbox") {
+      var label = el("label", "gen-local-choice");
+      var input = el("input");
+      input.type = "checkbox";
+      input.checked = options.checked;
+      input.onchange = function () { block.activate(input.checked); };
+      label.appendChild(input);
+      var body = el("div");
+      renderBlocks(body, block.children, images);
+      if (options.lineThrough && input.checked) body.style.textDecoration = "line-through";
+      if (!body.textContent.trim()) input.setAttribute("aria-label", container.textContent.trim());
+      else label.appendChild(body);
+      container.appendChild(label);
+    } else {
+      var press = block.component === "pressable";
+      var button = el("button", press ? "gen-press" : "gen-action");
+      button.type = "button";
+      button.disabled = options.disabled === true;
+      button.onclick = function () { block.activate(); };
+      if (press) {
+        button.setAttribute("aria-expanded", String(block.children.length > 1));
+        renderLayout(button, {component:"box", options:options, children:block.children}, images);
+      } else button.textContent = controlText(block);
+      container.appendChild(button);
+    }
+  }
+
   function renderLayoutControl(container, block) {
     var options = block.options || {};
     var heading = container.lastElementChild;
@@ -967,7 +1006,26 @@
   iconPaths["check-circle-filled"] = iconPaths["check-circle-2"];
   iconPaths["minus-circle"] = iconPaths.circle + "M7 12h10";
 
+  iconPaths["chevron-up"] = "M5 15l7-7 7 7";
+  iconPaths["chevron-down"] = "M5 9l7 7 7-7";
+  iconPaths["circle-check"] = iconPaths["check-circle-2"];
+  iconPaths.copy = "M9 9h12v12H9zM15 6V3H3v12h3";
+
   function renderLayout(container, block, images) {
+    if (block.runtime) {
+      var root = el("div", "gen-live");
+      try {
+        window.ccaLiveLayout(root, block, function (parent, blocks) { renderBlocks(parent, blocks, images); });
+      } catch {
+        root.textContent = "此交互组件暂时无法显示。";
+      }
+      container.appendChild(root);
+      return;
+    }
+    if (typeof block.activate === "function") {
+      renderLiveControl(container, block, images);
+      return;
+    }
     var collage = collageChildren(block);
     var component = collage ? "imagecollage" : block.component;
     var options = block.options || {};
@@ -1067,6 +1125,7 @@
     else if (["surface", "surface-secondary", "surface-tertiary", "default"].includes(options.background)) {
       node.dataset.surface = options.background;
     }
+    if (options.background === "surface-inverted") node.style.backgroundColor = "var(--text)";
     var foreground = color(options.color);
     var transparent = !background || /(?:,|\/)\s*0(?:\.0+)?\s*\)$/.test(background);
     var fixed = !transparent || options.theme === "dark" || options.theme === "light";
@@ -1138,7 +1197,7 @@
       if (options.align === "center" && !options.justify) node.style.justifyContent = "center";
     }
     if (options.direction === "row") node.style.flexDirection = "row";
-    if (options.flex === "1") node.style.flex = "1 1 0";
+    if (String(options.flex) === "1") node.style.flex = "1 1 0";
     if (["wrap", "nowrap", "wrap-reverse"].includes(options.wrap)) node.style.flexWrap = options.wrap;
     if (component === "grid") node.style.setProperty("--gen-columns", Math.max(1, number("columns", 6) || 2));
     if (component === "grid-item") node.style.setProperty("--gen-span", Math.max(1, number("span", 6)));

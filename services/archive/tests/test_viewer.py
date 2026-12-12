@@ -94,6 +94,7 @@ class ViewerApiTests(ArchiveTestBase):
             ("/viewer", "text/html"),
             ("/viewer/", "text/html"),
             ("/viewer/app.css", "text/css"),
+            ("/viewer/genui.js", "text/javascript"),
             ("/viewer/app.js", "text/javascript"),
             ("/viewer/vendor/markdown-it.min.js", "text/javascript"),
             ("/viewer/vendor/temml.min.js", "text/javascript"),

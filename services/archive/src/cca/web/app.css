@@ -809,18 +809,18 @@ input[type="search"]::placeholder { color: var(--text-faint); }
   padding: 0.12rem 0.45rem;
   font-size: 0.78em;
 }
-.widget-control .gen-local-choice input[type="checkbox"] {
+:is(.widget-control, .gen-live) .gen-local-choice input[type="checkbox"] {
   appearance: none;
   display: grid;
   place-items: center;
   border: 1.5px solid var(--text-muted);
   border-radius: 50%;
 }
-.widget-control .gen-local-choice input[type="checkbox"]:checked {
+:is(.widget-control, .gen-live) .gen-local-choice input[type="checkbox"]:checked {
   background: var(--text);
   border-color: var(--text);
 }
-.widget-control .gen-local-choice input[type="checkbox"]:checked::after {
+:is(.widget-control, .gen-live) .gen-local-choice input[type="checkbox"]:checked::after {
   content: "";
   width: 0.28rem;
   height: 0.55rem;
@@ -829,8 +829,31 @@ input[type="search"]::placeholder { color: var(--text-faint); }
   transform: translateY(-0.06rem) rotate(45deg);
 }
 @media (forced-colors: active) {
-  .widget-control .gen-local-choice input[type="checkbox"] { appearance: auto; }
+  :is(.widget-control, .gen-live) .gen-local-choice input[type="checkbox"] { appearance: auto; }
 }
+.gen-live button {
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.gen-live .gen-press { width: 100%; border-radius: inherit; }
+.gen-live .gen-press:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
+.gen-live .gen-action, .gen-segments { border-radius: 999px; border: 1px solid var(--border); }
+.gen-segments { display: flex; padding: 3px; background: var(--bg-code); }
+.gen-live .gen-action, .gen-segments button {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.88rem;
+  border-radius: 999px;
+}
+.gen-segments button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.gen-live .gen-local-choice { align-items: flex-start; }
+.gen-live .gen-local-choice input { margin-top: 0.18rem; }
+.gen-live .gen-local-choice p { margin: 0; }
+.gen-live td:last-child { text-align: right; }
 .gen-local-group { display: flex; flex-direction: column; gap: 0.45rem; }
 .gen-local-group[data-direction="row"] { flex-direction: row; flex-wrap: wrap; gap: 0.45rem 0.9rem; }
 .gen-local-choice { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; }
