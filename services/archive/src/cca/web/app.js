@@ -1173,7 +1173,7 @@
     for (var prop of ["width","height","minHeight","maxWidth"]) {
       if (imageFrame && prop === "height" && String(options[prop]).endsWith("%")) continue;
       var px = number(prop, 640);
-      var percent = /^(100|[1-9]?\d(?:\.\d{1,4})?)%$/.exec(String(options[prop] || ""));
+      var percent = /^(100(?:\.0+)?|[1-9]?\d(?:\.\d+)?)%$/.exec(String(options[prop] || ""));
       if (px) node.style[prop] = px + "px";
       else if (percent) node.style[prop] = percent[0];
     }

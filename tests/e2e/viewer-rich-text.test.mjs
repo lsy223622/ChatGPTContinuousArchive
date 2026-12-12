@@ -52,6 +52,7 @@ test("Viewer preserves Markdown structure and renders math without network resou
         '{@body const [count,change]=DIL.useState(2)}',
         '{@body const ratio=count/2}',
         '<box><segmented-control options={[{"label":"Two","value":"2"},{"label":"Three","value":"3"}]} value={String(count)} onChange={v=>change(Number(v))}/>',
+        '<box height="6px"><box height="100%" width={`${count/6*100}%`}/></box>',
         '<text>{Math.round(15*ratio)} ml</text></box>',
         '{@body const days = [{id:"A",tasks:["First task"]},{id:"B",tasks:["Second task"]}]}',
         '{@body const [open,setOpen]=DIL.useState("A")}',
@@ -307,7 +308,12 @@ test("Viewer preserves Markdown structure and renders math without network resou
   assert.equal(await recall.locator(".gen-local-prompt p").textContent(), "Review:\n1. first: Pass\n2. second: New answer");
   assert.equal(await markdown.getByText("DIL.useState", {exact:false}).count(), 0);
   assert.equal(await markdown.locator(".widget-raw").count(), 0);
+  const fillRatio = () => markdown.locator(".gen-live").filter({hasText:"Three"})
+    .locator('[data-layout="box"]:empty').evaluate(fill =>
+      fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width);
+  assert.ok(Math.abs(await fillRatio() - 2/6) < 0.001);
   await markdown.getByRole("button", {name:"Three", exact:true}).click();
+  assert.ok(Math.abs(await fillRatio() - 3/6) < 0.001);
   assert.equal(await markdown.getByText("23 ml", {exact:true}).count(), 1);
   assert.equal(await markdown.getByText("First task").count(), 1);
   await markdown.getByRole("button", {name:/Plan B/}).click();
