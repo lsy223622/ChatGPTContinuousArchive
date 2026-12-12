@@ -915,6 +915,7 @@
     var tag = Object.prototype.hasOwnProperty.call(layoutTags, component) ? layoutTags[component] : "div";
     var node = el(tag, "gen-layout gen-" + tag);
     if (component === "card") node.classList.add("gen-card");
+    if (component === "list" && options.connector === "solid") node.classList.add("gen-connected");
     if (component === "callout") {
       node.classList.add("gen-callout");
       if (options.variant) node.dataset.variant = String(options.variant);
@@ -952,7 +953,14 @@
     var inheritedPalette = !options.colorMode && /^(?:rgb\(\s*(13|237|242|255),\s*\1,\s*\1\s*\)|#(?:0d0d0d|ededed))$/i.test(foreground);
     var applyColor = options.colorMode === "literal" || fixed || fixedParent ||
       (!options.colorMode && !inheritedPalette);
-    if (foreground && options.colorMode !== "inherit" && applyColor) node.style.color = foreground;
+    if (foreground && options.colorMode !== "inherit" && applyColor) {
+      if (component === "title" && !fixed && !fixedParent && /^#[0-9a-f]{6}$/i.test(foreground)) {
+        node.style.setProperty("--gen-title-color", foreground);
+        node.classList.add("gen-accent-title");
+      } else {
+        node.style.color = foreground;
+      }
+    }
     if (options.theme === "dark" || options.theme === "light") node.dataset.theme = options.theme;
     if (options.border === true) node.classList.add("gen-border");
     var radii = {sm: 6, md: 8, lg: 12, xl: 16, "2xl": 22, full: 999};

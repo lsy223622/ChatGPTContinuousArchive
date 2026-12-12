@@ -40,12 +40,13 @@ test("Viewer preserves Markdown structure and renders math without network resou
         "| - | - |",
         "| a\\|b | c |",
         "",
-        '<list marker="number" gap={2}>',
+        '<list marker="number" connector="solid" gap={2}>',
         "  <list-item>",
         "    **Structured step**",
         "",
         "    Body of the step.",
         "  </list-item>",
+        "  <list-item>Next step</list-item>",
         "</list>",
         "",
         "~~~html",
@@ -340,7 +341,10 @@ test("Viewer preserves Markdown structure and renders math without network resou
     const ratio = article.offsetWidth / article.parentElement.clientWidth;
     return ratio >= 0.5 && ratio <= 0.71;
   }));
-  assert.equal(await markdown.locator('ol[data-layout="list"] > li > p > strong').textContent(), "Structured step");
+  const steps = markdown.locator('ol[data-layout="list"] > li');
+  assert.equal(await steps.first().locator("p > strong").textContent(), "Structured step");
+  assert.deepEqual(await steps.evaluateAll(items => items.map(item =>
+    getComputedStyle(item, "::after").borderInlineStartWidth)), ["2px", "0px"]);
   assert.equal(await markdown.locator('ol[data-layout="list"] pre').count(), 0);
   await page.locator("#search-input").fill("定位词");
   const hits = page.locator(".search-hit");

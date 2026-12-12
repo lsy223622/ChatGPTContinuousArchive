@@ -897,7 +897,7 @@ _LAYOUT_TAG_RE = re.compile(
 )
 _WRITING_END_RE = re.compile(r"</WritingBlock\s*>", re.IGNORECASE)
 _LAYOUT_PROPS = frozenset({
-    "align", "aspectRatio", "background", "color", "columns", "direction", "flex",
+    "align", "aspectRatio", "background", "color", "columns", "connector", "direction", "flex",
     "gap", "height", "justify", "marker", "max", "maxWidth", "min", "minHeight",
     "name", "padding", "percent", "placeholder", "radius", "rows", "size", "span",
     "step", "textAlign", "theme", "title", "value", "variant", "weight", "width",
