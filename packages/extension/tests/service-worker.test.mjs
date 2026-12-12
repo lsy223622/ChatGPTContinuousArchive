@@ -924,6 +924,16 @@ test("service-worker: top search keeps paging while older batches are still maki
   assert.equal(result.ok, true);
   assert.equal(host.scrollTop, 0);
   assert.ok(nudged);
+
+  // A virtualized turn can retain its wrapper ID while older pages mount.
+  pageTime = 0;
+  turn.getAttribute = name => name === "data-turn-key" ? "wrapper" : null;
+  turn.querySelector = selector => selector === "[data-user-message-bubble]" ? {
+    closest: () => ({getAttribute: () => pageTime >= 45_000 ? "real-first,related" : "partial"}),
+  } : null;
+  const modern = await service.scrollConversationToTop(1, CONVERSATION_ID, "real-first");
+  assert.equal(modern.ok, true);
+  assert.ok(pageTime >= 45_000);
 });
 
 test("service-worker: older pages still count as progress when scroll anchoring moves away from zero", async () => {

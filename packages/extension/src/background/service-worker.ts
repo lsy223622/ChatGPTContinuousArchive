@@ -1496,6 +1496,7 @@ namespace CCA {
               let previousContainer: HTMLElement | undefined;
               let previousKey: string | null = null;
               const seenHeadKeys = new Set<string>();
+              let progressHeight = 0;
               const startedAt = Date.now();
               let lastProgressAt = startedAt;
               let stationarySince = startedAt;
@@ -1522,14 +1523,19 @@ namespace CCA {
                 const rect = first.getBoundingClientRect();
                 const top = container === document.scrollingElement ? 0 : container.getBoundingClientRect().top;
                 const visible = rect.bottom > top && rect.top < top + container.clientHeight;
-                const firstId = first.getAttribute("data-message-id") ??
-                  first.querySelector("[data-message-id]")?.getAttribute("data-message-id") ?? null;
+                const user = first.querySelector("[data-user-message-bubble]")?.closest("[data-chatgpt-search-message-ids]");
+                const firstId = user?.getAttribute("data-chatgpt-search-message-ids")?.trim().split(/[,\s]+/)[0] ||
+                  first.getAttribute("data-message-id") ||
+                  first.querySelector("[data-message-id]")?.getAttribute("data-message-id") || null;
                 const key = first.getAttribute("data-turn-key") ?? firstId;
                 const now = Date.now();
                 // A prepended page can move scrollTop away from zero as the
                 // browser anchors the old viewport. Its new head is still progress.
-                if (key !== null && !seenHeadKeys.has(key)) {
-                  seenHeadKeys.add(key);
+                // Virtualized threads can grow by entire screens before swapping the first turn.
+                const growing = container.scrollHeight >= progressHeight + container.clientHeight;
+                if (growing || (key !== null && !seenHeadKeys.has(key))) {
+                  if (key !== null) seenHeadKeys.add(key);
+                  progressHeight = Math.max(progressHeight, container.scrollHeight);
                   lastProgressAt = now;
                   retries = 0;
                 }
@@ -1539,6 +1545,7 @@ namespace CCA {
                   continue;
                 }
                 if (previousContainer !== container || previousKey !== key) {
+                  matchingSamples = 0;
                   stationarySince = now;
                   previousContainer = container;
                   previousKey = key;
@@ -1550,7 +1557,7 @@ namespace CCA {
                   continue;
                 }
                 matchingSamples = 0;
-                if (now - stationarySince < limits.nudgeAfterMs) continue;
+                if (now - stationarySince < limits.nudgeAfterMs * Math.min(4, retries + 1)) continue;
                 const height = container.scrollHeight;
                 if (expectedFirst === null && (retries >= 4 || height <= container.clientHeight + 2)) {
                   return { reason: "top_unverified" };
