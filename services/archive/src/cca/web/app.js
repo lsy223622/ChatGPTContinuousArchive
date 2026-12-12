@@ -962,6 +962,7 @@
         }
         var value = values.get(part?.binding) ?? part?.default;
         if (value === undefined) return null;
+        if (part.trim) value = value.trim();
         if (part.values) {
           return Object.prototype.hasOwnProperty.call(part.values, value) ? part.values[value] : null;
         }

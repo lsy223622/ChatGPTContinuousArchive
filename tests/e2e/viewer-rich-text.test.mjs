@@ -69,6 +69,10 @@ test("Viewer preserves Markdown structure and renders math without network resou
         '<text>{current.n}</text></box>',
         '<box><segmented-control options={[{"label":"Restart","value":"Y"}]} value={other?"Y":"N"} onChange={v=>{setOther(v==="Y");setStage(0)}}/>',
         '{#if other}<text>Restarted</text>{:else}<text>Original</text>{/if}</box>',
+        '{@body const [note,setNote]=DIL.useState("")}',
+        '<form onSubmit={()=>GenUI.issueNewTurn("Note: "+(note.trim()||"Empty"))}>',
+        '<input value={note} onChange={setNote} placeholder="Extra note"/>',
+        '<row><button submit block>Save note</button></row></form>',
         '<list marker="number" connector="solid" gap={2}>',
         "  <list-item>",
         "    **Structured step**",
@@ -348,6 +352,15 @@ test("Viewer preserves Markdown structure and renders math without network resou
   });
   assert.deepEqual(rejected, [true, true, true, true]);
   const email = markdown.getByRole("checkbox", {name: /Email/});
+  const note = markdown.getByPlaceholder("Extra note");
+  const noteForm = note.locator("xpath=ancestor::*[@data-local-form]");
+  await noteForm.getByText("查看完整提交文本").click();
+  const notePreview = noteForm.locator(".gen-local-prompt p");
+  assert.equal(await notePreview.textContent(), "Note: Empty");
+  await note.fill("  detail  ");
+  assert.equal(await notePreview.textContent(), "Note: detail");
+  await note.fill("   ");
+  assert.equal(await notePreview.textContent(), "Note: Empty");
   assert.equal(await email.evaluate(x => getComputedStyle(x).borderRadius), "50%");
   for (const [label, direction] of [["Inline label", "row"], ["Stacked label", "column"]]) {
     const box = markdown.locator('[data-layout="box"]').filter({hasText: label});

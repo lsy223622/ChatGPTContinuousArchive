@@ -1041,15 +1041,17 @@ def _authored_pua_reference(token: str, citation_sources: Any) -> str:
 
 _SUBMIT_STRING = r'"(?:[^"\\]|\\.)*"'
 _SUBMIT_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
-_SUBMIT_ENTRY = rf"{_SUBMIT_NAME}\s*:\s*{_SUBMIT_STRING}"
+_SUBMIT_KEY = rf"(?:{_SUBMIT_NAME}|{_SUBMIT_STRING})"
+_SUBMIT_ENTRY = rf"{_SUBMIT_KEY}\s*:\s*{_SUBMIT_STRING}"
 _SUBMIT_TERM_RE = re.compile(
     rf"(?P<literal>{_SUBMIT_STRING})"
     rf"|\(\s*\{{\s*(?P<mapping>{_SUBMIT_ENTRY}(?:\s*,\s*{_SUBMIT_ENTRY})*)\s*\}}\s*"
-    rf"\[\s*(?P<selection>{_SUBMIT_NAME})\s*\]\s*\)"
+    rf"(?P<outside>\))?\s*\[\s*(?P<selection>{_SUBMIT_NAME})\s*\](?(outside)|\s*\))"
+    rf"|\(\s*(?P<optional>{_SUBMIT_NAME})(?P<trim>\.trim\(\))?\s*\|\|\s*(?P<fallback>{_SUBMIT_STRING})\s*\)"
     rf"|\(\s*(?P<toggle>{_SUBMIT_NAME})\s*\?\s*(?P<yes>{_SUBMIT_STRING})\s*:\s*(?P<no>{_SUBMIT_STRING})\s*\)"
     rf"|(?P<binding>{_SUBMIT_NAME})\b"
 )
-_SUBMIT_ENTRY_RE = re.compile(rf"({_SUBMIT_NAME})\s*:\s*({_SUBMIT_STRING})")
+_SUBMIT_ENTRY_RE = re.compile(rf"({_SUBMIT_KEY})\s*:\s*({_SUBMIT_STRING})")
 _INDEXED_STATE_RE = re.compile(
     rf"\{{@body\s+const\s+\[\s*({_SUBMIT_NAME})\s*,\s*{_SUBMIT_NAME}\s*\]"
     r'\s*=\s*DIL\.useState\(\s*Array\(\s*([1-9]\d?)\s*\)\.fill\(""\)\s*\)\s*\}'
@@ -1152,10 +1154,13 @@ def _literal_submit_parts(
             parts.append(_unescape(tokens["literal"][1:-1]))
         elif tokens["mapping"] is not None and tokens["selection"] in strings:
             values = {
-                key: _unescape(text[1:-1])
+                (_unescape(key[1:-1]) if key.startswith('"') else key): _unescape(text[1:-1])
                 for key, text in _SUBMIT_ENTRY_RE.findall(tokens["mapping"])
             }
             parts.append({"binding": tokens["selection"], "values": values, "default": strings[tokens["selection"]]})
+        elif tokens["optional"] in strings:
+            parts.append({"binding": tokens["optional"], "default": strings[tokens["optional"]],
+                          "trim": bool(tokens["trim"]), "empty": _unescape(tokens["fallback"][1:-1])})
         elif tokens["toggle"] in booleans:
             parts.append({
                 "binding": tokens["toggle"],
@@ -1270,6 +1275,7 @@ def _layout_tree(
     stack: list[dict[str, Any]] = [{"children": []}]
     cursor = 0
     tags = _LIVE_TAG_RE if live else _LAYOUT_TAG_RE
+    form_prompts: dict[int, list] = {}
     while (match := tags.search(region, cursor)) is not None:
         prose = dedent(_clean_markdown(region[cursor:match.start()], citation_sources)).strip()
         if prose:
@@ -1315,6 +1321,7 @@ def _layout_tree(
         if match.group(1):
             if len(stack) < 2 or stack[-1]["component"] != name:
                 return None
+            form_prompts.pop(len(stack), None)
             stack.pop()
             continue
         options = _layout_options(tag)
@@ -1322,8 +1329,12 @@ def _layout_tree(
             control = _layout_control_options(name, tag, *control_state)
             if control is None:
                 return None
+            if name == "button" and form_prompts and "onClick" not in tag and re.search(r"\ssubmit(?=[\s/>])", tag):
+                control["prompt"] = form_prompts[max(form_prompts)]
             options.update(control)
         node = {"kind": "layout", "component": name, "options": options, "children": []}
+        if control_state and match[2].lower() == "form" and not tag.endswith("/>"):
+            form_prompts[len(stack) + 1] = _literal_submit_parts(_attrs(tag).get("onSubmit~expr", ""), *control_state)
         if live:
             node["bindings"] = {
                 key.removesuffix("~expr"): value for key, value in _attrs(tag).items()

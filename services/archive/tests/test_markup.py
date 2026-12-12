@@ -277,6 +277,14 @@ After"""
         ])
         self.assertNotIn("<radio", blocks[0]["text"])
 
+    def test_submit_maps_quoted_keys_inside_and_outside_parentheses(self) -> None:
+        mapping = '{"1-2":"First",other:"Second"}'
+        for expression in (f"({mapping}[v])", f"({mapping})[v]"):
+            source = SINGLE_CHOICE.replace('"花箱里准备种："+v+"。"', expression)
+            button = derive_structure(source)[1]["children"][-1]
+            part, = button["options"]["prompt"]
+            self.assertEqual(part["values"], {"1-2": "First", "other": "Second"})
+
     def test_indexed_recall_inputs_and_multiline_prompt_share_form(self) -> None:
         text = r'''{@body const words = ["first","second"]}
 {@body const [answers,setAnswers] = DIL.useState(Array(2).fill(""))}
