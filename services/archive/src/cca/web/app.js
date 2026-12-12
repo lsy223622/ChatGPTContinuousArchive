@@ -1016,6 +1016,9 @@
 
   iconPaths["chevron-up"] = "M5 15l7-7 7 7";
   iconPaths["chevron-down"] = "M5 9l7 7 7-7";
+  iconPaths["book-mark"] = "M5 3h14v18l-7-5-7 5z";
+  iconPaths["file-pdf"] = iconPaths["file-text"];
+  iconPaths["file-ms-word"] = iconPaths["file-text"];
   iconPaths["circle-check"] = iconPaths["check-circle-2"];
   iconPaths.copy = "M9 9h12v12H9zM15 6V3H3v12h3";
 
@@ -1229,9 +1232,12 @@
         path.setAttribute("d", iconPaths[options.name]);
         drawing.appendChild(path);
         node.appendChild(drawing);
-        if (options.color === "success") node.style.color = "var(--mint-ink)";
-        if (options.color === "tertiary") node.style.color = "var(--text-faint)";
+      } else if (window.ccaIconShapes && Object.hasOwn(window.ccaIconShapes, options.name)) {
+        sanitizeMarkup('<svg viewBox="0 0 24 24">' + window.ccaIconShapes[options.name] + '</svg>', node);
+        node.firstElementChild.classList.add("gen-symbol");
       } else node.remove();
+      if (options.color === "success") node.style.color = "var(--mint-ink)";
+      if (options.color === "tertiary") node.style.color = "var(--text-faint)";
       node.setAttribute("aria-hidden", "true");
     } else if (["title", "text", "caption", "label", "badge"].includes(component)) {
       for (var child of Array.isArray(block.children) ? block.children : []) {

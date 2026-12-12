@@ -69,6 +69,7 @@ VIEWER_STATIC_FILES = {
     "/viewer": ("viewer.html", "text/html; charset=utf-8"),
     "/viewer/": ("viewer.html", "text/html; charset=utf-8"),
     "/viewer/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/viewer/vendor/lucide-icons.js": ("vendor/lucide-icons.js", "text/javascript; charset=utf-8"),
     "/viewer/genui.js": ("genui.js", "text/javascript; charset=utf-8"),
     "/viewer/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/viewer/vendor/markdown-it.min.js": ("vendor/markdown-it.min.js", "text/javascript; charset=utf-8"),

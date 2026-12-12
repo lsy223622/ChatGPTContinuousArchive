@@ -47,7 +47,7 @@ test("Viewer preserves Markdown structure and renders math without network resou
         '<checkbox checked={selected.includes(it[0])}>{it[1]}</checkbox>{/each}{/each}',
         '<button onClick={()=>GenUI.issueNewTurn("Keep: "+groups.flatMap(g=>g.items.filter(i=>selected.includes(i[0])).map(i=>i[0]+" "+i[1])).join(", ")+"; Skip: "+groups.flatMap(g=>g.items.filter(i=>!selected.includes(i[0])).map(i=>i[0]+" "+i[1])).join(", "))}>Go</button></box>',
         "",
-        '<box align="center"><icon name="monitor"/> Inline label</box>',
+        '<box align="center"><icon name="shield-check"/> Inline label</box>',
         '<box align="center"><icon name="database"/><text>Stacked label</text></box>',
         '{@body const [count,change]=DIL.useState(2)}',
         '{@body const ratio=count/2}',
@@ -352,6 +352,7 @@ test("Viewer preserves Markdown structure and renders math without network resou
   for (const [label, direction] of [["Inline label", "row"], ["Stacked label", "column"]]) {
     const box = markdown.locator('[data-layout="box"]').filter({hasText: label});
     assert.equal(await box.evaluate(x => getComputedStyle(x).flexDirection), direction);
+    assert.ok(await box.locator("svg.gen-symbol path").count());
   }
   assert.ok(await email.isChecked());
   const checklist = email.locator("xpath=ancestor::div[contains(@class,'widget-box')]");
