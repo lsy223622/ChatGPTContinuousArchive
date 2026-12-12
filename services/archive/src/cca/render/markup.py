@@ -117,25 +117,27 @@ def _parse_js_items(source: str) -> list[dict[str, Any]]:
     return items
 
 
-def _literal_template_items(source: str) -> list[dict[str, Any] | list]:
-    if not re.match(r"\[\s*\[", source):
+def _literal_template_items(source: str) -> list[dict[str, Any] | list | str | int | float]:
+    if re.match(r"\[\s*\{", source):
         return _parse_js_items(source)
     try:
         rows = json.loads(source)
     except (ValueError, RecursionError):
         return []
-    if not isinstance(rows, list) or not all(isinstance(row, list) for row in rows):
+    if not isinstance(rows, list) or not all(type(row) in (list, str, int, float) for row in rows):
         return []
     return rows
 
 
 def _resolve_placeholder(
-    match: re.Match[str], variable: str, item: dict[str, Any] | list
+    match: re.Match[str], variable: str, item: dict[str, Any] | list | str | int | float
 ) -> str:
     if match.group(1) != variable:
         return match.group(0)
     field, position, arithmetic = match.group(2, 3, 4)
-    if field is not None and isinstance(item, dict):
+    if field is None and position is None and isinstance(item, (str, int, float)):
+        value = item
+    elif field is not None and isinstance(item, dict):
         value = item.get(field)
     elif position is not None and isinstance(item, list):
         index = int(position)
@@ -143,7 +145,7 @@ def _resolve_placeholder(
     else:
         return match.group(0)
     if isinstance(value, str):
-        if position is None:
+        if field is not None:
             return value
         return html_escape(value).replace("{", "&#123;").replace("}", "&#125;")
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -179,7 +181,8 @@ def expand_svg_templates(markup: str) -> str:
         for item in items:
             rendered = _PLACEHOLDER_RE.sub(
                 lambda placeholder: _resolve_placeholder(placeholder, variable, item),
-                body,
+                body.replace("value={" + variable + "}", 'value="' + html_escape(item) + '"')
+                if isinstance(item, str) and "<radio" in body else body,
             )
             length += len(rendered)
             if length > MAX_SVG_MARKUP:
@@ -197,7 +200,7 @@ _MARKUP_TOKEN_RE = re.compile(
     r"|^(?P<indented> {4}|\t)[^\n]*(?:\n|$)"
     r"|(?P<ticks>`+)|(?P<reference><(?:Link|Cite|Entity)(?=[\s/>]))"
     r"|(?P<pua>\ue200[^\ue201]+\ue201)"
-    r"|<(?:svg|box|row|form|WritingBlock|AsyncImageGroup|list|card|callout|progress|tabs)(?=[\s/>])",
+    r"|<(?:svg|box|row|grid|form|WritingBlock|AsyncImageGroup|list|card|callout|progress|tabs)(?=[\s/>])",
     re.IGNORECASE | re.MULTILINE,
 )
 _TICK_RUN_RE = re.compile(r"`+")
@@ -237,7 +240,7 @@ _CHECKBOX_RE = re.compile(
     r"<checkbox\b([^>]*)>(.*?)</checkbox>", re.IGNORECASE | re.DOTALL
 )
 _EACH_RE = re.compile(
-    r"\{#each\s+([A-Za-z_][A-Za-z0-9_.]*)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)\s*\}"
+    r"\{#each\s+([A-Za-z_][A-Za-z0-9_.]*)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*,\s*\w+)?\s*\}"
     r"(.*?)\{/each\}",
     re.DOTALL,
 )
@@ -253,7 +256,7 @@ _BOX_CLOSE_RE = re.compile(r"</box>", re.IGNORECASE)
 
 _PROMPT_MAP_RE = re.compile(r"issueNewTurn\(\s*\(\s*\{(.*?)\}\s*\[", re.DOTALL)
 _EACH_BLOCK_RE = re.compile(
-    r"\{#each\s+(\[\s*(?:\{[\s\S]*?\}|\[[\s\S]*?\])\s*\])\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\}"
+    r"\{#each\s+(\[(?:\s*\{[\s\S]*?\}\s*|\s*\[[\s\S]*?\]\s*|[^\[\]]+)\])\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\}"
     r"([\s\S]*?)\{/each\}",
 )
 _JS_OBJECT_RE = re.compile(r"\{([^{}]*)\}")
@@ -262,7 +265,7 @@ _JS_FIELD_RE = re.compile(
     r"(?:\"((?:[^\"\\\\]|\\\\.)*)\"|'((?:[^'\\\\]|\\\\.)*)'|(-?\d+(?:\.\d+)?))"
 )
 _PLACEHOLDER_RE = re.compile(
-    r"\{([A-Za-z_$][A-Za-z0-9_$]*)(?:\.([A-Za-z_$][A-Za-z0-9_$]*)|\[\s*([0-9]{1,6})\s*\])"
+    r"\{([A-Za-z_$][A-Za-z0-9_$]*)(?:\.([A-Za-z_$][A-Za-z0-9_$]*)|\[\s*([0-9]{1,6})\s*\])?"
     r"((?:\s*[-+*/]\s*-?\d+(?:\.\d+)?)*)\}"
 )
 _ARITHMETIC_RE = re.compile(r"([-+*/])\s*(-?\d+(?:\.\d+)?)")
@@ -278,7 +281,7 @@ _STRIP_TAGS = (
     re.compile(r"<divider\b[^>]*/>", re.IGNORECASE),
 )
 _WRAPPER_STRIP = (
-    re.compile(r"</?box\b[^>]*>", re.IGNORECASE),
+    re.compile(r"</?(?:box|card|spacer)\b[^>]*>", re.IGNORECASE),
     re.compile(r"</?row\b[^>]*>", re.IGNORECASE),
     re.compile(r"</?(?:column|col)\b[^>]*>", re.IGNORECASE),
     re.compile(r"</?grid\b[^>]*>", re.IGNORECASE),
@@ -673,6 +676,8 @@ def _control_checkbox(
                 labels.append(text)
     if not labels:
         return None
+    # A live completion counter following the heading is not the question.
+    label_chunk = re.sub(r"<caption\b[^>]*>\s*\{[^{}]+\}\s*/\s*\d+\s*</caption>", "", label_chunk)
     return {
         "type": "checkbox-group",
         "question": _question_of(label_chunk, state_strings),
@@ -839,8 +844,8 @@ def _parse_widget(
 
 
 _LAYOUT_NAMES = frozenset({
-    "box", "row", "column", "grid", "grid-item", "text", "title", "caption",
-    "icon", "divider", "asyncimage", "asyncimagegroup", "br", "col", "badge", "svg", "list", "list-item",
+    "box", "form", "row", "column", "grid", "grid-item", "text", "title", "caption",
+    "icon", "spacer", "divider", "asyncimage", "asyncimagegroup", "br", "col", "badge", "svg", "list", "list-item",
     "label", "radio-group", "radio", "checkbox", "button", "input",
     "textarea", "select", "option", "slider", "card", "callout", "progress", "tabs", "tab",
 })
@@ -1173,6 +1178,8 @@ def _layout_tree(
                 stack[-1]["children"].append({"kind": "markdown", "text": prose})
         tag = _tag_html(region[match.start():])
         name = match.group(2).lower()
+        if name == "form":
+            name = "box"
         if name == "col":
             name = "column"
         cursor = match.start() + len(tag)
@@ -1288,14 +1295,14 @@ def derive_structure(text: str, citation_sources: Any = None) -> list[dict[str, 
                 index = close.end()
                 continue
         if _BOX_OPEN_RE.match(text, index) or token.group().lower().startswith(
-            ("<form", "<asyncimagegroup", "<list", "<row", "<card", "<callout", "<progress", "<tabs")
+            ("<form", "<asyncimagegroup", "<list", "<row", "<grid", "<card", "<callout", "<progress", "<tabs")
         ):
-            layout_end = None if token.group().lower().startswith("<form") else _balanced_layout_end(text, index)
+            layout_end = _balanced_layout_end(text, index)
             start, end = (index, layout_end) if layout_end else _find_region(text, index)
             region = text[start:end]
             controls = {tag.lower() for tag in _CONTROL_RE.findall(region)}
             if layout_end is not None and controls and controls <= {"radio-group", "checkbox", "input", "textarea", "select", "slider"}:
-                expanded = _expand_indexed_fields(region, indexed_lists, indexed_fields)
+                expanded = expand_svg_templates(_expand_indexed_fields(region, indexed_lists, indexed_fields))
                 layout = None if "{#" in expanded else _layout_tree(
                     expanded, citation_sources, (state_strings, state_booleans, indexed_lists, indexed_fields),
                 )

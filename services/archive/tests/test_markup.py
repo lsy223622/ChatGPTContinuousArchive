@@ -178,6 +178,27 @@ After"""
         )
         self.assertEqual("A &amp; B", second["children"][2]["children"][0]["text"])
 
+    def test_grid_expands_scalar_rows_and_svg_coordinates(self) -> None:
+        grid, = derive_structure(
+            '<grid columns={2}><grid-item>{#each ["A","B"] as item}'
+            '<row><text>{item}</text><spacer/>PASS</row>{/each}</grid-item>'
+            '<grid-item><svg>{#each [2,4] as y}<rect y="{y+1}"/>{/each}</svg></grid-item></grid>'
+        )
+        left, right = grid["children"]
+        self.assertEqual([row["children"][0]["children"][0]["text"] for row in left["children"]], ["A", "B"])
+        self.assertEqual(left["children"][0]["children"][1]["component"], "spacer")
+        self.assertIn('<rect y="3"/><rect y="5"/>', right["children"][0]["markup"])
+
+    def test_radio_loop_preserves_default_and_labels(self) -> None:
+        form, = derive_structure(
+            '{@body const [os,setOs]=DIL.useState("B")}\n'
+            '<box><radio-group value={os}>{#each ["A","B"] as x}'
+            '<radio value={x}>{x}</radio>{/each}</radio-group></box>'
+        )
+        group, = form["children"]
+        self.assertEqual(group["options"]["selected"], "B")
+        self.assertEqual([r["options"]["value"] for r in group["children"]], ["A", "B"])
+
     def test_nested_svg_keeps_outer_surface_and_column(self) -> None:
         layout, = derive_structure(
             '<box background="surface-secondary"><row><col width="24%">Nav</col>'
@@ -240,6 +261,17 @@ After"""
             ["周末浇水", "定期修剪", "记录日照"],
         )
         self.assertEqual(widget["submit"], "生成养护清单")
+
+    def test_indexed_checklist_uses_heading_instead_of_counter(self) -> None:
+        widget, = derive_structure(
+            '{@body const steps = ["First","Second"]}\n'
+            '<card><row>**Tasks**<spacer/><caption>{done.filter(Boolean).length}/2</caption></row>'
+            '{#each steps as step,i}<checkbox checked={done[i]}>{step}</checkbox>{/each}</card>'
+        )
+        control, = widget["controls"]
+        self.assertEqual(control["question"], "Tasks")
+        self.assertEqual(control["options"], [{"label": "First"}, {"label": "Second"}])
+        self.assertNotIn("unresolved", control)
 
     def test_text_and_select_controls(self) -> None:
         blocks = derive_structure(TEXT_AND_SELECT)

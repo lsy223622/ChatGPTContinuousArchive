@@ -741,6 +741,7 @@ input[type="search"]::placeholder { color: var(--text-faint); }
 .content .gen-layout { min-width: 0; max-width: 100%; }
 .content [data-layout="box"], .content [data-layout="column"],
 .content [data-layout="grid-item"] { display: flex; flex-direction: column; }
+.content [data-layout="spacer"] { flex: 1; }
 .content [data-layout="row"] { display: flex; align-items: flex-start; flex-wrap: nowrap; }
 .content [data-layout="grid"] { display: grid; grid-template-columns: repeat(var(--gen-columns, 2), minmax(0, 1fr)); }
 .content [data-layout="grid-item"] { grid-column: span min(var(--gen-span, 1), var(--gen-columns, 2)); }

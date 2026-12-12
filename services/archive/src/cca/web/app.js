@@ -905,7 +905,7 @@
     }
     if (component === "icon" && options.name === "square-round-corner" &&
         !block.children?.some(function (child) { return child.kind === "svg"; })) return;
-    var layoutTags = {box:"div", row:"div", column:"div", grid:"div", "grid-item":"div",
+    var layoutTags = {spacer:"span", box:"div", row:"div", column:"div", grid:"div", "grid-item":"div",
       card:"div", callout:"div", tab:"div",
       text:"div", title:"div", caption:"div", label:"div", badge:"span", icon:"span", divider:"hr",
       asyncimage:"div", asyncimagegroup:"div", imagecollage:"div", br:"br",
