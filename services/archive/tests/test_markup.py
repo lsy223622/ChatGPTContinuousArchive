@@ -187,6 +187,27 @@ After"""
         )
         self.assertEqual("A &amp; B", second["children"][2]["children"][0]["text"])
 
+    def test_score_labels_and_proportional_widths(self) -> None:
+        card, = derive_structure(
+            '<card>{#each [{v:9},{v:7.5}] as x}'
+            '<row><box width={`${x.v*10}%`}/><text tabularNums>{x.v.toFixed(1)}</text></row>'
+            '{/each}</card>'
+        )
+        for row, width, label in zip(card["children"], ["90%", "75%"], ["9.0", "7.5"], strict=True):
+            bar, score = row["children"]
+            self.assertEqual(bar["options"]["width"], width)
+            self.assertTrue(score["options"]["tabularNums"])
+            self.assertEqual(score["children"][0]["text"], label)
+
+    def test_area_ratio_and_fractional_widths(self) -> None:
+        card, = derive_structure(
+            '<card>{#each [{r:960,m:4}] as x,i}'
+            '<box height={i+1} width={`${x.r*x.r/(1600*1600)*100}%`}/><box width={`${x.m/30*100}%`}/>'
+            '{/each}</card>'
+        )
+        self.assertEqual(card["children"][0]["options"]["height"], "1")
+        self.assertEqual([b["options"]["width"] for b in card["children"]], ["36%", "13.3333%"])
+
     def test_grid_expands_scalar_rows_and_svg_coordinates(self) -> None:
         grid, = derive_structure(
             '<grid columns={2}><grid-item>{#each ["A","B"] as item}'

@@ -22,9 +22,11 @@ executes or evaluates JavaScript.
 
 from __future__ import annotations
 
+import ast
 import json
 import math
 import re
+from decimal import Decimal, ROUND_HALF_UP
 from html import escape as html_escape
 from textwrap import dedent
 from urllib.parse import urlsplit
@@ -165,7 +167,39 @@ def _resolve_placeholder(
             value *= number
         elif operator == "/" and number:
             value /= number
-    return _format_number(value) if math.isfinite(value) else ""
+    if not math.isfinite(value):
+        return ""
+    if match[5] and abs(value) < 1e16:
+        return str(Decimal(value).quantize(Decimal(1).scaleb(-int(match[5])), rounding=ROUND_HALF_UP))
+    return _format_number(value)
+
+
+_PERCENT_WIDTH_RE = re.compile(r'\bwidth=\{`\$\{([\w.\s*/()]{1,128})\}%`\}')
+
+
+def _percent_width(match: re.Match[str], variable: str, item: dict[str, Any]) -> str:
+    """Read numeric products and ratios in bar widths without evaluating scripts."""
+    def number(node: ast.expr) -> float:
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return float(node.value)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == variable:
+            value = item.get(node.attr)
+            if isinstance(value, float):
+                return value
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Mult):
+                return number(node.left) * number(node.right)
+            if isinstance(node.op, ast.Div):
+                return number(node.left) / number(node.right)
+        raise ValueError
+
+    try:
+        value = number(ast.parse(match[1].strip(), mode="eval").body)
+    except (SyntaxError, ValueError, ArithmeticError):
+        return match[0]
+    if not 0 <= value <= 100:
+        return match[0]
+    return f'width="{_format_number(value)}%"'
 
 
 def expand_svg_templates(markup: str) -> str:
@@ -173,16 +207,24 @@ def expand_svg_templates(markup: str) -> str:
 
     def expand(match: re.Match[str]) -> str:
         items = _literal_template_items(match.group(1))
-        variable, body = match.group(2, 3)
+        variable, index_name, body = match.group(2, 3, 4)
         if not items or len(items) * len(body) > MAX_SVG_MARKUP:
             return match.group(0)
         parts = []
         length = 0
-        for item in items:
+        for index, item in enumerate(items):
+            template = body
+            if isinstance(item, dict):
+                template = _PERCENT_WIDTH_RE.sub(lambda m: _percent_width(m, variable, item), body)
+            elif isinstance(item, str) and "<radio" in body:
+                template = body.replace("value={" + variable + "}", 'value="' + html_escape(item) + '"')
+            if index_name:
+                template = _PLACEHOLDER_RE.sub(
+                    lambda m: _resolve_placeholder(m, index_name, index), template,
+                )
             rendered = _PLACEHOLDER_RE.sub(
                 lambda placeholder: _resolve_placeholder(placeholder, variable, item),
-                body.replace("value={" + variable + "}", 'value="' + html_escape(item) + '"')
-                if isinstance(item, str) and "<radio" in body else body,
+                template,
             )
             length += len(rendered)
             if length > MAX_SVG_MARKUP:
@@ -256,7 +298,7 @@ _BOX_CLOSE_RE = re.compile(r"</box>", re.IGNORECASE)
 
 _PROMPT_MAP_RE = re.compile(r"issueNewTurn\(\s*\(\s*\{(.*?)\}\s*\[", re.DOTALL)
 _EACH_BLOCK_RE = re.compile(
-    r"\{#each\s+(\[(?:\s*\{[\s\S]*?\}\s*|\s*\[[\s\S]*?\]\s*|[^\[\]]+)\])\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\}"
+    r"\{#each\s+(\[(?:\s*\{[\s\S]*?\}\s*|\s*\[[\s\S]*?\]\s*|[^\[\]]+)\])\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*,\s*([A-Za-z_$][A-Za-z0-9_$]*))?\s*\}"
     r"([\s\S]*?)\{/each\}",
 )
 _JS_OBJECT_RE = re.compile(r"\{([^{}]*)\}")
@@ -266,7 +308,7 @@ _JS_FIELD_RE = re.compile(
 )
 _PLACEHOLDER_RE = re.compile(
     r"\{([A-Za-z_$][A-Za-z0-9_$]*)(?:\.([A-Za-z_$][A-Za-z0-9_$]*)|\[\s*([0-9]{1,6})\s*\])?"
-    r"((?:\s*[-+*/]\s*-?\d+(?:\.\d+)?)*)\}"
+    r"((?:\s*[-+*/]\s*-?\d+(?:\.\d+)?)*)(?:\.toFixed\(([0-9])\))?\}"
 )
 _ARITHMETIC_RE = re.compile(r"([-+*/])\s*(-?\d+(?:\.\d+)?)")
 _PROMPT_ENTRY_RE = re.compile(
@@ -869,6 +911,8 @@ def _layout_options(tag: str) -> dict[str, Any]:
         for key in sorted(_LAYOUT_PROPS)
         if key in attrs
     }
+    if re.search(r"\stabularNums(?:=\{true\})?(?=[\s/>])", tag):
+        options["tabularNums"] = True
     if re.search(r"\sborder(?=[\s/>])", tag):
         options["border"] = True
     return options

@@ -976,11 +976,12 @@
     for (var prop of ["width","height","minHeight","maxWidth"]) {
       if (imageFrame && prop === "height" && String(options[prop]).endsWith("%")) continue;
       var px = number(prop, 640);
-      var percent = /^(100|[1-9]?\d)%$/.exec(String(options[prop] || ""));
+      var percent = /^(100|[1-9]?\d(?:\.\d{1,4})?)%$/.exec(String(options[prop] || ""));
       if (px) node.style[prop] = px + "px";
       else if (percent) node.style[prop] = percent[0];
     }
     if (/^[1-9]\d{0,2}:[1-9]\d{0,2}$/.test(options.aspectRatio || "")) node.style.aspectRatio = options.aspectRatio.replace(":", " / ");
+    if (options.tabularNums === true) node.classList.add("gen-tabular");
     if (options.weight === "medium") node.style.fontWeight = "500";
     if (options.weight === "semibold") node.style.fontWeight = "600";
     if (options.weight === "bold") node.style.fontWeight = "700";
