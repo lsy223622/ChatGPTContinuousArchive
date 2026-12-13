@@ -137,6 +137,21 @@ def _visible_assets(
     if not verified:
         return assets
     names = Counter(asset["name"] for asset in verified.values())
+    # Lazy placeholders and repeated images can shift numeric DOM keys.
+    # Only reconcile a unique title within this message and an explicit inline alias.
+    legacy_names = Counter(a["name"] for a in assets if a["status"] == "referenced_only")
+    named = {
+        (key.partition(":inline:")[0], asset["name"]): key
+        for key, asset in verified.items()
+        if key in aliases.values() and ":inline:" in key and asset["mime"].lower().startswith("image/")
+        and asset["name"] and asset["name"] != "内嵌图片" and names[asset["name"]] == 1
+    }
+    for asset in assets:
+        scope, _, index = asset["key"].partition(":asset:")
+        name = asset["name"]
+        if index.isdecimal() and legacy_names[name] == 1 and (scope, name) in named:
+            aliases[asset["key"]] = named[scope, name]
+
     # Older DOM captures assigned numeric keys before recording explicit aliases.
     # Require the image's position and unique archived title to agree.
     images = (block for block in _structure_blocks(structure) if block.get("kind") == "image")

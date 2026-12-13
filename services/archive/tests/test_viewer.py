@@ -10,6 +10,7 @@ from __future__ import annotations
 from cca.api.server import create_server
 from cca.multi_account import AccountRouter
 from cca.rebuild import rebuild_from_raw
+from cca.viewer import _visible_assets
 
 from tests.support import ArchiveTestBase, EventFactory, HttpClient
 
@@ -18,6 +19,17 @@ MISSING_NAME = "missing.bin"
 
 
 class ViewerApiTests(ArchiveTestBase):
+    def test_shifted_numeric_image_reference_needs_unique_same_message_evidence(self):
+        saved = {"key": "m:inline:a", "name": "photo", "url": "/blob", "mime": "image/jpeg",
+                 "status": "verified_blob"}
+        missing = dict(saved, key="m:asset:0", url=None, status="referenced_only")
+        other = dict(missing, key="m:attachment:0")
+        aliases = {"m:asset:1": saved["key"]}
+        self.assertEqual(_visible_assets([missing, saved], aliases.copy(), []), [saved])
+        self.assertEqual(_visible_assets([other, saved], aliases.copy(), []), [other, saved])
+        ambiguous = [missing, saved, dict(saved, key="m:inline:b")]
+        self.assertEqual(_visible_assets(ambiguous, aliases.copy(), []), ambiguous)
+
     def setUp(self) -> None:
         super().setUp()
         self.router = AccountRouter(self.service)
