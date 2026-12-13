@@ -1518,7 +1518,19 @@
   }
 
   // --- conversation -------------------------------------------------------
+  function closeHeaderPopovers() {
+    ["details-popover", "warning-popover"].forEach(function (id) {
+      var pop = byId(id);
+      if (pop && pop.matches && pop.matches(":popover-open") && typeof pop.hidePopover === "function") {
+        pop.hidePopover();
+      }
+    });
+  }
+
   function renderEmpty() {
+    closeHeaderPopovers();
+    byId("app").classList.remove("has-conversation");
+    byId("conversation-head").hidden = true;
     byId("empty-state").hidden = false;
     byId("conversation-view").hidden = true;
     state.activeConversation = null;
@@ -1591,6 +1603,7 @@
   function selectConversation(conversationId, options) {
     var opts = options || {};
     if (!state.account || !conversationId) { return; }
+    if (narrowSidebarQuery.matches) { closeSidebar({ restoreFocus: false }); }
     var seq = state.conversationSeq + 1;
     state.conversationSeq = seq;
     state.activeConversation = conversationId;
@@ -1615,26 +1628,53 @@
 
   function renderConversation(payload) {
     CSS.highlights?.delete("archive-search-hit");
+    closeHeaderPopovers();
+    byId("app").classList.add("has-conversation");
+    byId("conversation-head").hidden = false;
     byId("empty-state").hidden = true;
     var view = byId("conversation-view");
     view.hidden = false;
 
     var conversation = payload.conversation || {};
     var provenance = payload.provenance || {};
-    byId("conversation-title").textContent = conversation.title || "(无标题会话)";
+    var titleText = conversation.title || "(无标题会话)";
+    var titleNode = byId("conversation-title");
+    titleNode.textContent = titleText;
+    titleNode.title = titleText;
 
-    byId("conversation-evidence").textContent = "证据 " + (provenance.evidence || "unknown");
-    byId("provenance-line").textContent = "最近快照 " + (formatDate(provenance.snapshot_at) || "未知");
+    var updatedText = formatDate(conversation.last_activity_at);
+    var countNumber = conversation.message_count || 0;
+    byId("conversation-subtitle").textContent = updatedText
+      ? updatedText + " · " + countNumber + " 条消息"
+      : countNumber + " 条消息";
+
+    byId("conversation-evidence").textContent = provenance.evidence || "unknown";
+    byId("provenance-line").textContent = formatDate(provenance.snapshot_at) || "未知";
+    byId("conversation-count").textContent = countNumber + " 条逻辑消息";
+    byId("conversation-meta").textContent = updatedText || "未知";
+    var skippedRow = byId("skipped-nodes-row");
+    if (conversation.skipped_nodes) {
+      skippedRow.hidden = false;
+      byId("conversation-skipped").textContent = conversation.skipped_nodes + " 条无正文节点";
+    } else {
+      skippedRow.hidden = true;
+      byId("conversation-skipped").textContent = "";
+    }
 
     var warnings = byId("warning-list");
     clear(warnings);
     var notes = Array.isArray(provenance.notes) ? provenance.notes : [];
-    warnings.hidden = notes.length === 0;
+    var warningBtn = byId("warning-button");
+    var warningCount = byId("warning-count");
+    warningBtn.hidden = notes.length === 0;
+    warningCount.hidden = notes.length <= 1;
+    warningCount.textContent = notes.length > 1 ? String(notes.length) : "";
+    if (notes.length) {
+      var warningLabel = "查看归档提醒（" + notes.length + " 条）";
+      warningBtn.title = warningLabel;
+      warningBtn.setAttribute("aria-label", warningLabel);
+    }
     notes.forEach(function (note) { warnings.appendChild(el("span", "", note)); });
-
-    byId("conversation-count").textContent = (conversation.message_count || 0) + " 条逻辑消息";
-    byId("conversation-meta").textContent = "更新于 " + (formatDate(conversation.last_activity_at) || "未知") +
-      (conversation.skipped_nodes ? " · 跳过 " + conversation.skipped_nodes + " 条无正文节点" : "");
 
     var list = byId("message-list");
     clear(list);
@@ -1883,7 +1923,176 @@
     });
   }
 
+  // --- collapsible sidebar & narrow-screen drawer ------------------------
+  var SIDEBAR_STORAGE_KEY = "cca.viewer.sidebarCollapsed";
+  var narrowSidebarQuery = window.matchMedia("(max-width: 760px)");
+  var desktopSidebarCollapsed = false;
+  var drawerRestoreFocus = true;
+
+  try {
+    desktopSidebarCollapsed = window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
+  } catch (error) {
+    desktopSidebarCollapsed = false;
+  }
+
+  function setPageInert(value) {
+    var header = document.querySelector(".app-header");
+    var main = byId("main");
+    if (header) { header.inert = value; }
+    if (main) { main.inert = value; }
+  }
+
+  function updateSidebarToggleState(expanded) {
+    var openBtn = byId("sidebar-open");
+    var closeBtn = byId("sidebar-close");
+    if (openBtn) { openBtn.setAttribute("aria-expanded", String(expanded)); }
+    if (closeBtn) { closeBtn.setAttribute("aria-expanded", String(expanded)); }
+  }
+
+  function forceCloseDrawer() {
+    var sidebar = byId("sidebar");
+    if (!sidebar) { return; }
+    if (sidebar.matches && sidebar.matches(":popover-open") && typeof sidebar.hidePopover === "function") {
+      sidebar.hidePopover();
+    }
+    setPageInert(false);
+    sidebar.removeAttribute("aria-modal");
+    sidebar.style.removeProperty("--drawer-backdrop");
+    updateSidebarToggleState(false);
+  }
+
+  function syncSidebarMode() {
+    var app = byId("app");
+    var sidebar = byId("sidebar");
+    var closeBtn = byId("sidebar-close");
+    if (!app || !sidebar) { return; }
+    if (narrowSidebarQuery.matches) {
+      app.classList.remove("is-sidebar-collapsed");
+      sidebar.setAttribute("popover", "manual");
+      sidebar.setAttribute("role", "dialog");
+      if (closeBtn) { closeBtn.setAttribute("autofocus", ""); }
+      updateSidebarToggleState(sidebar.hasAttribute("aria-modal"));
+    } else {
+      forceCloseDrawer();
+      sidebar.removeAttribute("popover");
+      sidebar.removeAttribute("role");
+      if (closeBtn) { closeBtn.removeAttribute("autofocus"); }
+      app.classList.toggle("is-sidebar-collapsed", desktopSidebarCollapsed);
+      updateSidebarToggleState(!desktopSidebarCollapsed);
+    }
+  }
+
+  function openSidebar() {
+    var sidebar = byId("sidebar");
+    if (!sidebar) { return; }
+    if (!narrowSidebarQuery.matches) {
+      desktopSidebarCollapsed = false;
+      try { window.localStorage.setItem(SIDEBAR_STORAGE_KEY, "0"); } catch (error) {}
+      syncSidebarMode();
+      return;
+    }
+    if (sidebar.hasAttribute("aria-modal")) { return; }
+    var scroller = sidebar.querySelector(".sidebar-scroller");
+    if (typeof sidebar.showPopover === "function") {
+      sidebar.showPopover();
+    }
+    setPageInert(true);
+    sidebar.setAttribute("aria-modal", "true");
+    updateSidebarToggleState(true);
+    if (!scroller) { return; }
+    if (!CSS.supports("scroll-initial-target", "nearest")) {
+      scroller.scrollTo({ left: scroller.offsetWidth, behavior: "instant" });
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(function () {
+          if (sidebar.hasAttribute("aria-modal")) {
+            scroller.scrollTo({ left: 0, behavior: "auto" });
+          }
+        });
+      });
+    } else {
+      scroller.scrollTo({ left: 0, behavior: "auto" });
+    }
+  }
+
+  function closeSidebar(options) {
+    var restoreFocus = !options || options.restoreFocus !== false;
+    var sidebar = byId("sidebar");
+    if (!sidebar) { return; }
+    if (!narrowSidebarQuery.matches) {
+      desktopSidebarCollapsed = true;
+      try { window.localStorage.setItem(SIDEBAR_STORAGE_KEY, "1"); } catch (error) {}
+      syncSidebarMode();
+      if (restoreFocus) {
+        var openBtn = byId("sidebar-open");
+        if (openBtn) { openBtn.focus(); }
+      }
+      return;
+    }
+    if (!sidebar.hasAttribute("aria-modal")) { return; }
+    drawerRestoreFocus = restoreFocus;
+    var scroller = sidebar.querySelector(".sidebar-scroller");
+    if (scroller) {
+      scroller.scrollTo({ left: scroller.offsetWidth, behavior: "auto" });
+    } else {
+      forceCloseDrawer();
+    }
+  }
+
+  function bindSidebarEvents() {
+    var sidebar = byId("sidebar");
+    var openBtn = byId("sidebar-open");
+    var closeBtn = byId("sidebar-close");
+    if (!sidebar) { return; }
+    var scroller = sidebar.querySelector(".sidebar-scroller");
+    var sheet = sidebar.querySelector(".sidebar-sheet");
+
+    if (openBtn) { openBtn.addEventListener("click", openSidebar); }
+    if (closeBtn) { closeBtn.addEventListener("click", function () { closeSidebar(); }); }
+
+    sidebar.addEventListener("click", function (event) {
+      if (narrowSidebarQuery.matches && sheet && !sheet.contains(event.target)) {
+        closeSidebar();
+      }
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && narrowSidebarQuery.matches && sidebar.hasAttribute("aria-modal")) {
+        closeSidebar();
+      }
+    });
+
+    if (scroller && sheet && !CSS.supports("animation-timeline: scroll()")) {
+      scroller.addEventListener("scroll", function () {
+        if (!narrowSidebarQuery.matches || !sheet.offsetWidth) { return; }
+        var ratio = Math.max(0, Math.min(1, 1 - scroller.scrollLeft / sheet.offsetWidth));
+        sidebar.style.setProperty("--drawer-backdrop", String(ratio));
+      });
+    }
+
+    if (sheet && typeof IntersectionObserver === "function") {
+      var visibleThreshold = 1 / Math.max(window.innerWidth || 320, 320);
+      var observer = new IntersectionObserver(function (entries) {
+        if (!narrowSidebarQuery.matches || !sidebar.hasAttribute("aria-modal")) { return; }
+        var entry = entries[entries.length - 1];
+        if (entry.intersectionRatio < visibleThreshold) {
+          forceCloseDrawer();
+          if (drawerRestoreFocus && openBtn) { openBtn.focus(); }
+          drawerRestoreFocus = true;
+        } else if (entry.intersectionRatio === 1) {
+          updateSidebarToggleState(true);
+        }
+      }, { root: sidebar, threshold: [visibleThreshold, 1] });
+      observer.observe(sheet);
+    }
+
+    if (typeof narrowSidebarQuery.addEventListener === "function") {
+      narrowSidebarQuery.addEventListener("change", syncSidebarMode);
+    }
+    syncSidebarMode();
+  }
+
   function bindEvents() {
+    bindSidebarEvents();
     byId("account-select").addEventListener("change", function (event) {
       state.account = event.target.value || null;
       state.activeConversation = null;
