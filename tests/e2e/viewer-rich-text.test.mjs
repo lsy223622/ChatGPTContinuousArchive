@@ -285,7 +285,7 @@ test("Viewer preserves Markdown structure and renders math without network resou
   });
     assert.equal(upload.status, 200);
   }
-  const page = await app.newPage();
+  const page = await app.newPage({ locale: "zh-CN" });
   const errors = [];
   const external = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -557,6 +557,12 @@ test("Viewer preserves Markdown structure and renders math without network resou
       scrolled: main.scrollTop > 0,
     };
   }), {match:"定位词", paragraph:"第二处定位词在消息后面。", visible:true, scrolled:true});
+  await page.locator("#viewer-language").click();
+  await page.locator('html[lang="en"] #account-select option').first().waitFor({state:"attached"});
+  assert.equal(await page.locator("#search-input").getAttribute("placeholder"), "Search conversations or messages…");
+  await page.reload();
+  await page.locator('html[lang="en"] #viewer-language').waitFor();
+  assert.equal(await page.locator("#viewer-language").textContent(), "中文");
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
 });

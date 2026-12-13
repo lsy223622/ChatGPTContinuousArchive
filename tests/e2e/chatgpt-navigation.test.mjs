@@ -46,6 +46,7 @@ test("browser E2E: pending conversation is not aliased to unrelated existing con
   const userDataDir = path.join(root, "browser-profile");
   mkdirSync(userDataDir, { recursive: true });
   const context = await chromium.launchPersistentContext(userDataDir, {
+    locale: "en-US",
     headless: false,
     viewport: { width: 1280, height: 900 },
     args: [

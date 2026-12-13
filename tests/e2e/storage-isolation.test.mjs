@@ -27,6 +27,7 @@ test("browser E2E: content script cannot read the token-bearing storage key", { 
   const userDataDir = path.join(root, "browser-profile");
   mkdirSync(userDataDir, { recursive: true });
   const context = await chromium.launchPersistentContext(userDataDir, {
+    locale: "en-US",
     headless: false,
     args: [
       `--disable-extensions-except=${extensionPath}`,

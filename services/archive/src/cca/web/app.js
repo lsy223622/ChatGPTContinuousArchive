@@ -2,6 +2,71 @@
 (function () {
   "use strict";
 
+  var language = navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
+  try { language = localStorage.getItem("cca.language") || language; } catch {}
+  function ui(zh, en) { return language === "zh" ? zh : en; }
+
+  var english = {
+    "ChatGPT Archive": "ChatGPT Archive",
+    "账号": "Account",
+    "本机归档 · 只读": "Local archive · Read only",
+    "本地归档": "Local archive",
+    "选择一个会话开始阅读": "Select a conversation to start reading",
+    "会话详情": "Conversation details",
+    "证据来源": "Source",
+    "最近快照": "Latest snapshot",
+    "消息统计": "Messages",
+    "最后更新": "Last updated",
+    "跳过节点": "Skipped nodes",
+    "归档提醒": "Archive warnings",
+    "归档导航": "Archive navigation",
+    "收起会话列表": "Collapse sidebar",
+    "选择账号": "Select account",
+    "搜索会话标题或消息…": "Search conversations or messages…",
+    "搜索会话": "Search conversations",
+    "展开会话列表": "Expand sidebar",
+    "查看归档提醒": "View warnings",
+    "刷新": "Refresh",
+    "会话内容": "Conversation",
+    "该会话的最近快照来自网页 DOM，可能缺少部分消息。": "The latest snapshot is from the web page. Some messages may be missing.",
+    "部分附件只有引用记录，原件未备份。": "Some attachments have references only. The files were not saved.",
+    "部分助手回复缺少对应的用户消息。": "Some assistant replies lack a corresponding user message.",
+    "部分轮次缺少助手回复。": "Some turns have no assistant response.",
+    "页面可能使用虚拟列表，捕获到的消息可能不完整。": "The page may use a virtual list. Some messages may be missing.",
+    "历史数据中的当前分支不完整。": "The current history branch is incomplete.",
+    "最近快照没有可见消息。": "No messages were visible in the latest snapshot.",
+    "该会话仍在本地待归属。": "This conversation is waiting for a local owner.",
+    "已验证备份": "Verified",
+    "仅引用，未备份": "Reference only",
+    "备份失败": "Backup failed",
+    "本机历史归档": "Local archive",
+    "（无标题会话）": "(Untitled)",
+    "内嵌图片": "Inline image"
+  };
+  function label(value) {
+    return language === "en" && Object.hasOwn(english, value) ? english[value] : value;
+  }
+  function conversationTitle(title) {
+    return title === "（无标题会话）" ? label(title) : title;
+  }
+  function localizeShell() {
+    document.documentElement.lang = ui("zh-CN", "en");
+    document.title = ui("CCA 归档浏览", "CCA Archive");
+    document.querySelectorAll("body *:not(script)").forEach(function (node) {
+      if (!node.childElementCount && Object.hasOwn(english, node.textContent)) node.textContent = label(node.textContent);
+      for (var key of ["title", "aria-label", "placeholder"]) {
+        if (node.hasAttribute(key)) node.setAttribute(key, label(node.getAttribute(key)));
+      }
+    });
+    var toggle = byId("viewer-language");
+    toggle.textContent = ui("EN", "中文");
+    toggle.title = ui("Switch to English", "切换到中文");
+    toggle.onclick = function () {
+      localStorage.setItem("cca.language", ui("en", "zh"));
+      location.reload();
+    };
+  }
+
   var state = {
     accounts: [],
     account: null,
@@ -36,7 +101,7 @@
     var date = new Date(value);
     if (isNaN(date.getTime())) { return String(value); }
     try {
-      return date.toLocaleString("zh-CN", {
+      return date.toLocaleString(ui("zh-CN", "en-US"), {
         year: "numeric", month: "2-digit", day: "2-digit",
         hour: "2-digit", minute: "2-digit"
       });
@@ -311,7 +376,7 @@
   };
   markdown.renderer.rules.image = function (tokens, index, options, env, renderer) {
     var alt = renderer.renderInlineAsText(tokens[index].children || [], options, env);
-    return escapeHtml(alt ? "[图片：" + alt + "]" : "[图片]");
+    return escapeHtml(alt ? ui("[图片：", "[Image: ") + alt + "]" : ui("[图片]", "[Image]"));
   };
   function stashMarkupBlock(source, env) {
     var block = el("div", "markup-block");
@@ -431,7 +496,7 @@
           if (height && !pre.parentElement.classList.contains("mermaid-source")) {
             var details = el("details", "mermaid-source");
             var summary = el("summary");
-            summary.textContent = "Mermaid 源码";
+            summary.textContent = ui("Mermaid 源码", "Mermaid source");
             pre.replaceWith(details);
             details.append(summary, pre);
           }
@@ -497,7 +562,7 @@
         if (shownMarkup.has(raw)) continue;
         shownMarkup.add(raw);
         var rawControl = el("details", "widget-control");
-        rawControl.appendChild(el("summary", "widget-note", "查看动态控件原文"));
+        rawControl.appendChild(el("summary", "widget-note", ui("查看动态控件原文", "View control source")));
         var rawPre = el("pre", "widget-raw");
         rawPre.textContent = raw;
         rawControl.appendChild(rawPre);
@@ -513,7 +578,7 @@
       } else if (type === "slider") {
         box.appendChild(renderSliderControl(control));
       } else {
-        box.appendChild(el("p", "widget-note", "[未支持控件：" + String(control.tag || type) + "]"));
+        box.appendChild(el("p", "widget-note", ui("[未支持控件：", "[Unsupported control: ") + String(control.tag || type) + "]"));
       }
     }
     var submit = String(block.submit || "").trim();
@@ -545,7 +610,7 @@
       var body = el("div", "choice-body");
       var labelLine = el("p", "choice-label");
       labelLine.appendChild(el("span", "choice-text", String(option.label || "")));
-      if (isDefault) { labelLine.appendChild(el("span", "choice-badge", "默认")); }
+      if (isDefault) { labelLine.appendChild(el("span", "choice-badge", ui("默认", "Default"))); }
       body.appendChild(labelLine);
       var prompt = String(option.prompt || "").trim();
       if (prompt) { body.appendChild(el("p", "choice-prompt", prompt)); }
@@ -618,16 +683,16 @@
           count += selected;
           size += length;
         });
-        total.textContent = "已选 " + count + " / " + size;
-        toggle.textContent = groups.every(function (group) { return group.open; }) ? "收起全部" : "展开全部";
+        total.textContent = ui("已选 ", "Selected ") + count + " / " + size;
+        toggle.textContent = groups.every(function (group) { return group.open; }) ? ui("收起全部", "Collapse all") : ui("展开全部", "Expand all");
       }
       function reset(restore) {
         box.querySelectorAll("input").forEach(function (input) { input.checked = restore && input.defaultChecked; });
         box.dispatchEvent(new Event("input"));
         update();
       }
-      action("恢复推荐", function () { reset(true); });
-      action("全部清空", function () { reset(false); });
+      action(ui("恢复推荐", "Reset to suggested"), function () { reset(true); });
+      action(ui("全部清空", "Clear all"), function () { reset(false); });
       var toggle = action("", function () {
         var expand = groups.some(function (group) { return !group.open; });
         groups.forEach(function (group) { group.open = expand; });
@@ -642,26 +707,26 @@
 
   function renderTextControl(control) {
     var group = el("div", "widget-control");
-    var label = String(control.label || "").trim() || "输入框";
+    var label = String(control.label || "").trim() || ui("输入框", "Input");
     group.appendChild(el("p", "widget-label", label));
     var field = el("div", "widget-field");
     var value = String(control.default == null ? "" : control.default);
     if (value) {
       field.appendChild(el("span", "widget-field-value", value));
     } else {
-      field.appendChild(el("span", "widget-field-placeholder", String(control.placeholder || "（未填写）")));
+      field.appendChild(el("span", "widget-field-placeholder", String(control.placeholder || ui("（未填写）", "(empty)"))));
     }
     group.appendChild(field);
     var placeholder = String(control.placeholder || "").trim();
     if (placeholder && value) {
-      group.appendChild(el("p", "choice-prompt", "提示：" + placeholder));
+      group.appendChild(el("p", "choice-prompt", ui("提示：", "Hint: ") + placeholder));
     }
     return group;
   }
 
   function renderSelectControl(control) {
     var group = el("div", "widget-control");
-    var label = String(control.label || "").trim() || "下拉选择";
+    var label = String(control.label || "").trim() || ui("下拉选择", "Dropdown");
     group.appendChild(el("p", "widget-label", label));
     var options = Array.isArray(control.options) ? control.options : [];
     var defaultValue = String(control.default == null ? "" : control.default);
@@ -682,7 +747,7 @@
       list.appendChild(row);
     }
     if (!options.length) {
-      group.appendChild(el("p", "widget-note", "选项由页面脚本生成，未能在导出文本中找到可选值。"));
+      group.appendChild(el("p", "widget-note", ui("选项由页面脚本生成，未能在导出文本中找到可选值。", "The original page generated these choices dynamically. No options were archived.")));
     } else {
       group.appendChild(list);
     }
@@ -691,7 +756,7 @@
 
   function renderSliderControl(control) {
     var group = el("div", "widget-control");
-    var label = String(control.label || "").trim() || "滑块";
+    var label = String(control.label || "").trim() || ui("滑块", "Slider");
     group.appendChild(el("p", "widget-label", label));
     var min = Number(control.min);
     var max = Number(control.max);
@@ -723,8 +788,8 @@
     });
     row.append(range, readout);
     group.appendChild(row);
-    var suffix = current !== "" ? "当前：" + current : "未设置";
-    group.appendChild(el("p", "widget-note", min + "–" + max + "，步长 " + String(control.step == null ? 1 : control.step) + "， " + suffix));
+    var suffix = current !== "" ? ui("当前：", "Current: ") + current : ui("未设置", "Not set");
+    group.appendChild(el("p", "widget-note", min + "–" + max + ui("，步长 ", ", step ") + String(control.step == null ? 1 : control.step) + ui("， ", ", ") + suffix));
     return group;
   }
 
@@ -733,10 +798,10 @@
     if (!dialog) {
       dialog = el("dialog", "image-viewer");
       dialog.id = "image-viewer";
-      dialog.setAttribute("aria-label", "图片预览");
+      dialog.setAttribute("aria-label", ui("图片预览", "Image preview"));
       var close = el("button", "image-viewer-close", "×");
       close.type = "button";
-      close.setAttribute("aria-label", "关闭图片预览");
+      close.setAttribute("aria-label", ui("关闭图片预览", "Close preview"));
       close.addEventListener("click", function () { dialog.close(); });
       dialog.appendChild(close);
       dialog.appendChild(el("img"));
@@ -760,7 +825,7 @@
     var image = el("img");
     image.src = asset.url;
     image.alt = alt || asset.name || "";
-    link.setAttribute("aria-label", "放大图片" + (image.alt ? "：" + image.alt : ""));
+    link.setAttribute("aria-label", ui("放大图片", "Enlarge image") + (image.alt ? ui("：", ": ") + image.alt : ""));
     link.addEventListener("click", function () { openImage(asset.url, image.alt); });
     image.loading = "lazy";
     image.decoding = "async";
@@ -779,7 +844,7 @@
       images.used.add(block.asset_key);
       container.appendChild(preview);
     } else {
-      container.appendChild(el("span", "inline-image-missing", "图片未归档"));
+      container.appendChild(el("span", "inline-image-missing", ui("图片未归档", "Image unavailable")));
     }
   }
 
@@ -841,7 +906,7 @@
         field.step = String(options.step ?? 1);
       }
       field.value = String(options.value ?? "");
-      field.setAttribute("aria-label", options.placeholder || (slider ? "评分" : "名称"));
+      field.setAttribute("aria-label", options.placeholder || (slider ? ui("评分", "Score") : ui("名称", "Name")));
       field.onchange = function () { block.activate(slider ? field.valueAsNumber : field.value); };
       container.appendChild(field);
     } else if (block.component === "segmented-control") {
@@ -911,7 +976,7 @@
       field.type = "text";
       field.placeholder = options.placeholder || "";
       if (options.default != null) field.value = String(options.default);
-      field.setAttribute("aria-label", heading?.textContent.trim() || field.placeholder || "答案");
+      field.setAttribute("aria-label", heading?.textContent.trim() || field.placeholder || ui("答案", "Answer"));
       if (options.binding) field.dataset.promptBinding = options.binding;
       if (options.change) field.addEventListener("input", () => options.change(field.value));
       container.appendChild(field);
@@ -922,13 +987,13 @@
       if (isFinite(rows) && rows > 0) area.rows = Math.min(12, Math.floor(rows));
       else area.rows = 3;
       if (options.default != null) area.value = String(options.default);
-      area.setAttribute("aria-label", heading?.textContent.trim() || area.placeholder || "输入内容");
+      area.setAttribute("aria-label", heading?.textContent.trim() || area.placeholder || ui("输入内容", "Enter text"));
       if (options.binding) area.dataset.promptBinding = options.binding;
       if (options.change) area.addEventListener("input", () => options.change(area.value));
       container.appendChild(area);
     } else if (block.component === "select") {
       var selectEl = el("select", "gen-local-select");
-      selectEl.setAttribute("aria-label", heading?.textContent.trim() || "选择");
+      selectEl.setAttribute("aria-label", heading?.textContent.trim() || ui("选择", "Select"));
       if (options.binding) selectEl.dataset.promptBinding = options.binding;
       var selectOpts = Array.isArray(options.options) ? options.options : [];
       if (!selectOpts.length && Array.isArray(block.children)) {
@@ -965,7 +1030,7 @@
       sInput.step = String(sStep);
       var sVal = Number(options.default);
       sInput.value = isFinite(sVal) ? String(sVal) : String(sMin);
-      sInput.setAttribute("aria-label", heading?.textContent.trim() || "滑块");
+      sInput.setAttribute("aria-label", heading?.textContent.trim() || ui("滑块", "Slider"));
       if (options.binding) sInput.dataset.promptBinding = options.binding;
       var sOut = el("output", "gen-local-slider-value", sInput.value);
       sInput.addEventListener("input", function () { sOut.textContent = sInput.value; });
@@ -975,7 +1040,7 @@
       var button = el("button", "gen-local-submit", controlText(block));
       button.type = "button";
       button.disabled = true;
-      button.title = "提交仅在原会话可用";
+      button.title = ui("提交仅在原会话可用", "Submit in the original conversation");
       if (options.block) button.classList.add("is-block");
       container.appendChild(button);
       var form = container.closest("[data-local-form]");
@@ -987,7 +1052,7 @@
     if (!form || !Array.isArray(parts) || !parts.length) return;
     var details = el("details", "gen-local-prompt");
     var prompt = el("p");
-    details.append(el("summary", "", "查看完整提交文本"), prompt);
+    details.append(el("summary", "", ui("查看完整提交文本", "View full submission text")), prompt);
     container.appendChild(details);
     var order = new Set(controls?.[0]?.defaults || []);
     function updatePrompt(event) {
@@ -1027,7 +1092,7 @@
         return value === "" && typeof part.empty === "string" ? part.empty : value;
       });
       prompt.textContent = chunks.every(function (chunk) { return typeof chunk === "string"; })
-        ? chunks.join("") : "当前选项的完整提交文本未归档。";
+        ? chunks.join("") : ui("当前选项的完整提交文本未归档。", "The submission text for this selection is unavailable.");
     }
     form.addEventListener("input", updatePrompt);
     queueMicrotask(updatePrompt);
@@ -1042,7 +1107,7 @@
     var slides = block.children.filter(child => child.component === "carousel-item");
     var wrapper = el("section", "gen-carousel");
     var track = el("div", "gen-track");
-    track.setAttribute("aria-label", "轮播内容");
+    track.setAttribute("aria-label", ui("轮播内容", "Carousel"));
     track.tabIndex = 0;
     var count = Math.min(slides.length, 6, Math.max(1, parseInt(block.options.visibleItems, 10) || 1));
     track.style.setProperty("--visible", count || 1);
@@ -1071,7 +1136,7 @@
               card.appendChild(renderAsset(file));
               images.used.add(file.key);
             }
-            return file ? "" : label + "（未归档）";
+            return file ? "" : label + ui("（未归档）", " (not archived)");
           });
         if (text.trim() && text.trim() !== "·") renderMarkdown(card, text);
       }
@@ -1092,8 +1157,8 @@
       controls.appendChild(button);
       return button;
     }
-    var previous = arrow(-1, "上一张");
-    var next = arrow(1, "下一张");
+    var previous = arrow(-1, ui("上一张", "Previous image"));
+    var next = arrow(1, ui("下一张", "Next image"));
     function sync() {
       previous.disabled = track.scrollLeft <= 1;
       next.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 1;
@@ -1110,7 +1175,7 @@
       try {
         window.ccaLiveLayout(root, block, function (parent, blocks) { renderBlocks(parent, blocks, images); });
       } catch {
-        root.textContent = "此交互组件暂时无法显示。";
+        root.textContent = ui("此交互组件暂时无法显示。", "This interactive component could not be displayed.");
       }
       container.appendChild(root);
       return;
@@ -1140,7 +1205,7 @@
         return c.component === "tab";
       });
       tabChildren.forEach(function (tabBlock, idx) {
-        var tabLabel = String(tabBlock.options?.title || ("标签 " + (idx + 1)));
+        var tabLabel = String(tabBlock.options?.title || (ui("标签 ", "Tab ") + (idx + 1)));
         var btn = el("button", "gen-tab-btn" + (idx === 0 ? " is-active" : ""), tabLabel);
         btn.type = "button";
         btn.setAttribute("role", "tab");
@@ -1391,7 +1456,7 @@
       } else if (kind === "table") {
         var rows = Array.isArray(block.rows) ? block.rows : [];
         if (!rows.length) {
-          container.appendChild(el("span", "rich-note", "[表格内容不可用]"));
+          container.appendChild(el("span", "rich-note", ui("[表格内容不可用]", "[Table unavailable]")));
           continue;
         }
         var table = el("table");
@@ -1419,8 +1484,8 @@
       } else if (kind === "link") {
         var note = el("span", "rich-note");
         note.textContent = block.target_host
-          ? "链接：" + block.text + "（域名 " + block.target_host + "）"
-          : "链接：" + (block.text || "");
+          ? ui("链接：", "Link: ") + block.text + ui("（域名 ", " (domain ") + block.target_host + ui("）", ")")
+          : ui("链接：", "Link: ") + (block.text || "");
         container.appendChild(note);
       } else if (kind === "image") {
         renderImageBlock(container, block, images);
@@ -1433,7 +1498,7 @@
       } else if (kind === "widget" || kind === "choices") {
         renderWidget(container, block);
       } else {
-        container.appendChild(el("span", "rich-note", "[未支持富组件：" + (block.component || kind || "unknown") + "]"));
+        container.appendChild(el("span", "rich-note", ui("[未支持富组件：", "[Unsupported component: ") + (block.component || kind || "unknown") + "]"));
       }
       container.appendChild(document.createTextNode("\n"));
     }
@@ -1447,11 +1512,11 @@
       .then(function (response) {
         return response.json().catch(function () { return null; }).then(function (payload) {
           if (!response.ok) {
-            var message = "请求失败（HTTP " + response.status + "）";
+            var message = ui("请求失败（HTTP ", "Request failed (HTTP ") + response.status + ui("）", ")");
             if (payload && payload.error && payload.error.message) { message = payload.error.message; }
             throw new Error(message);
           }
-          if (!payload) { throw new Error("响应不是有效 JSON"); }
+          if (!payload) { throw new Error(ui("响应不是有效 JSON", "Invalid JSON response")); }
           return payload;
         });
       });
@@ -1470,7 +1535,7 @@
     clear(select);
     if (!state.accounts.length) {
       var option = el("option");
-      option.textContent = "没有找到归档";
+      option.textContent = ui("没有找到归档", "No archives found");
       option.value = "";
       select.appendChild(option);
       select.disabled = true;
@@ -1480,7 +1545,7 @@
     state.accounts.forEach(function (account) {
       var option = el("option");
       option.value = account.id;
-      option.textContent = account.label + " · " + account.conversations + " 个会话";
+      option.textContent = (language === "en" ? label(account.label).replace(/^账号 /, "Account ").replace(/^本机历史归档（(.+)）$/, "Local archive ($1)") : account.label) + " · " + account.conversations + ui(" 个会话", " conversations");
       select.appendChild(option);
     });
     if (state.account) { select.value = state.account; }
@@ -1514,9 +1579,9 @@
       var item = el("button", "conversation-item");
       item.type = "button";
       if (!state.search) item.setAttribute("role", "listitem");
-      var title = el("span", "item-title", conversation.title || conversation.id);
+      var title = el("span", "item-title", conversationTitle(conversation.title) || conversation.id);
       var meta = el("span", "item-meta",
-        formatDate(conversation.last_activity_at) + " · " + conversation.message_count + " 条消息");
+        formatDate(conversation.last_activity_at) + " · " + conversation.message_count + ui(" 条消息", " messages"));
       item.appendChild(title);
       if (state.search) {
         if (conversation.search_hit_count) item.appendChild(el("span", "search-count", String(conversation.search_hit_count)));
@@ -1540,12 +1605,12 @@
           group.appendChild(button);
         });
         if (conversation.search_hit_count > hits.length) {
-          group.appendChild(el("span", "search-overflow", "显示前 " + hits.length + " 处"));
+          group.appendChild(el("span", "search-overflow", ui("显示前 ", "First ") + hits.length + ui(" 处", " matches")));
         }
       }
     });
     if (state.conversations.length < state.total) {
-      var moreBtn = el("button", "conversation-item load-more-button", "加载更多（已显示 " + state.conversations.length + " / " + state.total + "）");
+      var moreBtn = el("button", "conversation-item load-more-button", ui("加载更多（已显示 ", "Load more (showing ") + state.conversations.length + " / " + state.total + ui("）", ")"));
       moreBtn.type = "button";
       moreBtn.addEventListener("click", function () {
         moreBtn.disabled = true;
@@ -1556,16 +1621,16 @@
     markSearchSelection();
     if (!state.accounts.length) {
       status.hidden = false;
-      status.textContent = "没有找到归档账号。";
+      status.textContent = ui("没有找到归档账号。", "No archived accounts found.");
     } else if (!state.conversations.length) {
       status.hidden = false;
-      status.textContent = state.search ? "没有匹配的会话。" : "这个账号还没有归档会话。";
+      status.textContent = state.search ? ui("没有匹配的会话。", "No matching conversations.") : ui("这个账号还没有归档会话。", "No conversations in this account yet.");
     } else {
       status.hidden = false;
       var totalCount = Math.max(state.total || 0, state.conversations.length);
       status.textContent = state.search
-        ? "找到 " + totalCount + " 个匹配会话"
-        : "共 " + totalCount + " 个会话";
+        ? ui("找到 ", "Found ") + totalCount + ui(" 个匹配会话", " matching conversations")
+        : ui("共 ", "Total: ") + totalCount + ui(" 个会话", " conversations");
     }
     list.scrollTop = previousScroll;
   }
@@ -1675,7 +1740,7 @@
       showError("");
     }).catch(function (error) {
       if (seq !== state.conversationSeq) { return; }
-      showError("加载会话失败：" + error.message);
+      showError(ui("加载会话失败：", "Could not load conversation: ") + error.message);
     });
   }
 
@@ -1691,7 +1756,7 @@
 
     var conversation = payload.conversation || {};
     var provenance = payload.provenance || {};
-    var titleText = conversation.title || "(无标题会话)";
+    var titleText = conversationTitle(conversation.title) || ui("(无标题会话)", "(Untitled)");
     var titleNode = byId("conversation-title");
     titleNode.textContent = titleText;
     titleNode.title = titleText;
@@ -1699,17 +1764,17 @@
     var updatedText = formatDate(conversation.last_activity_at);
     var countNumber = conversation.message_count || 0;
     byId("conversation-subtitle").textContent = updatedText
-      ? updatedText + " · " + countNumber + " 条消息"
-      : countNumber + " 条消息";
+      ? updatedText + " · " + countNumber + ui(" 条消息", " messages")
+      : countNumber + ui(" 条消息", " messages");
 
     byId("conversation-evidence").textContent = provenance.evidence || "unknown";
-    byId("provenance-line").textContent = formatDate(provenance.snapshot_at) || "未知";
-    byId("conversation-count").textContent = countNumber + " 条逻辑消息";
-    byId("conversation-meta").textContent = updatedText || "未知";
+    byId("provenance-line").textContent = formatDate(provenance.snapshot_at) || ui("未知", "Unknown");
+    byId("conversation-count").textContent = countNumber + ui(" 条逻辑消息", " messages");
+    byId("conversation-meta").textContent = updatedText || ui("未知", "Unknown");
     var skippedRow = byId("skipped-nodes-row");
     if (conversation.skipped_nodes) {
       skippedRow.hidden = false;
-      byId("conversation-skipped").textContent = conversation.skipped_nodes + " 条无正文节点";
+      byId("conversation-skipped").textContent = conversation.skipped_nodes + ui(" 条无正文节点", " empty nodes");
     } else {
       skippedRow.hidden = true;
       byId("conversation-skipped").textContent = "";
@@ -1724,17 +1789,17 @@
     warningCount.hidden = notes.length <= 1;
     warningCount.textContent = notes.length > 1 ? String(notes.length) : "";
     if (notes.length) {
-      var warningLabel = "查看归档提醒（" + notes.length + " 条）";
+      var warningLabel = ui("查看归档提醒（", "View archive warnings (") + notes.length + ui(" 条）", ")");
       warningBtn.title = warningLabel;
       warningBtn.setAttribute("aria-label", warningLabel);
     }
-    notes.forEach(function (note) { warnings.appendChild(el("span", "", note)); });
+    notes.forEach(function (note) { warnings.appendChild(el("span", "", label(note))); });
 
     var list = byId("message-list");
     clear(list);
     var messages = Array.isArray(payload.messages) ? payload.messages : [];
     if (!messages.length) {
-      list.appendChild(el("p", "meta", "这个会话还没有可显示的消息。"));
+      list.appendChild(el("p", "meta", ui("这个会话还没有可显示的消息。", "No messages to display.")));
     } else {
       var fragment = document.createDocumentFragment();
       var group;
@@ -1747,7 +1812,7 @@
         }
         if (!group) {
           group = el("details", "tool-group");
-          group.appendChild(el("summary", "", "分析过程"));
+          group.appendChild(el("summary", "", ui("分析过程", "Analysis")));
           fragment.appendChild(group);
         }
         group.appendChild(article);
@@ -1763,7 +1828,7 @@
     var unlinkedAssets = Array.isArray(payload.unlinked_assets) ? payload.unlinked_assets : [];
     unlinked.hidden = unlinkedAssets.length === 0;
     if (unlinkedAssets.length) {
-      unlinked.appendChild(el("h2", "", "未关联到消息的附件引用"));
+      unlinked.appendChild(el("h2", "", ui("未关联到消息的附件引用", "Unlinked attachments")));
       var box = el("div", "assets");
       unlinkedAssets.forEach(function (asset) { box.appendChild(renderAsset(asset)); });
       unlinked.appendChild(box);
@@ -1774,38 +1839,38 @@
   function renderMessage(message) {
     var article = el("article", "message " + (message.role === "user" ? "message-user" : "message-assistant"));
     article.id = "message-" + message.id;
-    var avatar = el("div", "avatar", message.role === "user" ? "用" : "G");
+    var avatar = el("div", "avatar", message.role === "user" ? ui("用", "U") : "G");
     var body = el("div", "message-body");
     var head = el("header", "message-head");
-    var role = message.role === "user" ? "用户" : "ChatGPT";
+    var role = message.role === "user" ? ui("用户", "User") : "ChatGPT";
     if (message.tool_kind) {
-      role = message.tool_kind === "code" ? "执行代码" : "工具输出";
+      role = message.tool_kind === "code" ? ui("执行代码", "Code execution") : ui("工具输出", "Tool output");
       avatar.textContent = "›";
     }
     head.appendChild(el("span", "role", role));
     var timeNode = el("time", "", formatDate(message.at));
     if (message.at_is_provider) {
       timeNode.title = message.finished_at
-        ? "发送时间 " + formatDate(message.at) + " · 完成时间 " + formatDate(message.finished_at)
-        : "发送时间（来自 ChatGPT 历史接口）";
+        ? ui("发送时间 ", "Sent ") + formatDate(message.at) + ui(" · 完成时间 ", " · Completed ") + formatDate(message.finished_at)
+        : ui("发送时间（来自 ChatGPT 历史接口）", "Sent time from ChatGPT history");
     } else {
-      timeNode.title = "时间未知（本条来自网页抓取，显示的是抓取时间）";
+      timeNode.title = ui("时间未知（本条来自网页抓取，显示的是抓取时间）", "Sent time unknown. Showing capture time.");
       timeNode.className = "time-approximate";
     }
     head.appendChild(timeNode);
     if (message.source === "dom") {
       var domBadge = el("span", "dom-source", "DOM");
-      domBadge.title = "本条来自网页 DOM 捕获";
+      domBadge.title = ui("本条来自网页 DOM 捕获", "Captured from the web page");
       head.appendChild(domBadge);
     }
     if (message.unfinished) {
-      head.appendChild(el("span", "unfinished", "未完成"));
+      head.appendChild(el("span", "unfinished", ui("未完成", "Unfinished")));
     }
     if (message.capture_limited) {
-      head.appendChild(el("span", "unfinished", "部分内容受采集限制"));
+      head.appendChild(el("span", "unfinished", ui("部分内容受采集限制", "Capture limited")));
     }
     if (message.versions > 1) {
-      head.appendChild(el("span", "version-count", message.versions + " 个版本"));
+      head.appendChild(el("span", "version-count", message.versions + ui(" 个版本", " versions")));
     }
     body.appendChild(head);
 
@@ -1841,7 +1906,7 @@
         var cleaned = output.replace(/^<<ImageDisplayed>>[ \t]*$/gm, "");
         if (cleaned === output) return;
         var pre = code.parentElement;
-        if (!imageAsset) pre.after(el("p", "widget-note", "工具输出的图片未归档"));
+        if (!imageAsset) pre.after(el("p", "widget-note", ui("工具输出的图片未归档", "Tool image unavailable")));
         if (cleaned.trim()) code.textContent = cleaned.trimEnd() + "\n";
         else pre.remove();
       });
@@ -1878,12 +1943,12 @@
       node.title = asset.name;
     } else {
       node = el("div", "asset is-reference");
-      node.title = asset.status_note || asset.status || "";
+      node.title = label(asset.status_note) || asset.status || "";
     }
     node.appendChild(el("span", "asset-icon", "📎"));
     var body = el("span", "asset-body");
     body.appendChild(el("span", "asset-name", asset.name));
-    var meta = [asset.status_note || asset.status];
+    var meta = [label(asset.status_note) || asset.status];
     if (asset.size) { meta.push(formatBytes(asset.size)); }
     body.appendChild(el("span", "asset-meta", meta.filter(Boolean).join(" · ")));
     node.appendChild(body);
@@ -1912,7 +1977,7 @@
         state.total = 0;
       }
       renderConversations();
-      showError("加载会话列表失败：" + error.message);
+      showError(ui("加载会话列表失败：", "Could not load conversations: ") + error.message);
     });
   }
 
@@ -1951,7 +2016,7 @@
       state.conversations = [];
       renderAccounts();
       renderConversations();
-      showError("加载账号失败：" + error.message);
+      showError(ui("加载账号失败：", "Could not load accounts: ") + error.message);
     });
   }
 
@@ -2179,6 +2244,7 @@
       }
     });
 
+    localizeShell();
     byId("refresh-button").addEventListener("click", function () { void refreshAll(); });
     window.addEventListener("hashchange", function () {
       var route = parseRoute();

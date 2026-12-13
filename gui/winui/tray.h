@@ -1,4 +1,5 @@
 #pragma once
+#include "language.h"
 #include <windows.h>
 #include <shellapi.h>
 
@@ -31,13 +32,13 @@ public:
     UINT Menu(POINT point, bool running, bool canToggle, bool canOpenFolder = true) const {
         const auto menu = CreatePopupMenu();
         if (!menu) return 0;
-        AppendMenuW(menu, MF_STRING, Restore, L"打开 CCA Archive Server");
+        AppendMenuW(menu, MF_STRING, Restore, UiText(L"打开 CCA Archive Server", L"Open CCA Archive Server"));
         AppendMenuW(menu, MF_STRING | (canToggle ? MF_ENABLED : MF_GRAYED), Server,
-            running ? L"停止服务" : L"启动服务");
-        AppendMenuW(menu, MF_STRING | (canOpenFolder ? MF_ENABLED : MF_GRAYED), Folder, L"打开归档文件夹");
-        AppendMenuW(menu, MF_STRING | (running ? MF_ENABLED : MF_GRAYED), Viewer, L"打开查看器");
+            running ? UiText(L"停止服务", L"Stop service") : UiText(L"启动服务", L"Start service"));
+        AppendMenuW(menu, MF_STRING | (canOpenFolder ? MF_ENABLED : MF_GRAYED), Folder, UiText(L"打开归档文件夹", L"Open folder"));
+        AppendMenuW(menu, MF_STRING | (running ? MF_ENABLED : MF_GRAYED), Viewer, UiText(L"打开查看器", L"Open viewer"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, Exit, L"退出");
+        AppendMenuW(menu, MF_STRING, Exit, UiText(L"退出", L"Exit"));
         SetMenuDefaultItem(menu, Restore, FALSE);
         SetForegroundWindow(icon.hWnd);
         const auto command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,

@@ -51,6 +51,7 @@ test("browser E2E: URL-first stale DOM and state-only streaming never pollute th
   const userDataDir = path.join(root, "browser-profile");
   mkdirSync(userDataDir, { recursive: true });
   const context = await chromium.launchPersistentContext(userDataDir, {
+    locale: "en-US",
     headless: false,
     viewport: { width: 1280, height: 900 },
     args: [

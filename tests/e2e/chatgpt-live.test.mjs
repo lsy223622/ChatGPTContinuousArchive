@@ -34,6 +34,7 @@ test("browser E2E: live ChatGPT-style DOM capture, SPA, streaming and refresh", 
   const userDataDir = path.join(root, "browser-profile");
   mkdirSync(userDataDir, { recursive: true });
   const context = await chromium.launchPersistentContext(userDataDir, {
+    locale: "en-US",
     headless: false,
     viewport: { width: 1280, height: 900 },
     args: [
@@ -52,6 +53,14 @@ test("browser E2E: live ChatGPT-style DOM capture, SPA, streaming and refresh", 
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${extensionId}/popup/popup.html`);
     await popup.waitForSelector("#pairing-form");
+    if (await popup.locator("#settings-toggle").isVisible()) await popup.click("#settings-toggle");
+    await popup.click("#popup-language");
+    await popup.locator('html[lang="zh-CN"]').waitFor();
+    if (await popup.locator("#settings-toggle").isVisible()) await popup.click("#settings-toggle");
+    assert.equal(await popup.locator("#pair-button").textContent(), "配对本地归档");
+    await popup.click("#popup-language");
+    await popup.locator('html[lang="en"]').waitFor();
+    if (await popup.locator("#settings-toggle").isVisible()) await popup.click("#settings-toggle");
     await popup.fill("#server-url", baseUrl);
     await popup.fill("#pairing-code", archive.pairingCode);
     await popup.click("#pair-button");

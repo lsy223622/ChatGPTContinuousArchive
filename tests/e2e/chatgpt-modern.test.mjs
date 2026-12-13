@@ -42,6 +42,7 @@ test("browser E2E: modern turn DOM captures active chat and ignores hidden swipe
   const userDataDir = path.join(root, "browser-profile");
   mkdirSync(userDataDir, { recursive: true });
   const context = await chromium.launchPersistentContext(userDataDir, {
+    locale: "en-US",
     headless: false,
     viewport: { width: 1280, height: 900 },
     args: [

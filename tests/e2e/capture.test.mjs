@@ -53,6 +53,7 @@ test("browser E2E: real MV3 extension captures the synthetic page through an out
   const userDataDir = path.join(root, "browser-profile");
   mkdirSync(userDataDir, { recursive: true });
   const context = await chromium.launchPersistentContext(userDataDir, {
+    locale: "en-US",
     headless: false,
     viewport: { width: 1280, height: 900 },
     args: [

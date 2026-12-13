@@ -31,7 +31,7 @@ using namespace Microsoft::UI::Xaml::Controls;
 using namespace Windows::Data::Json;
 using namespace Windows::ApplicationModel::DataTransfer;
 
-const wchar_t* startupStage = L"加载 Windows App Runtime";
+const wchar_t* startupStage = UiText(L"加载 Windows App Runtime", L"Loading Windows App Runtime");
 
 struct Runtime {
     PACKAGEDEPENDENCY_CONTEXT context{};
@@ -142,7 +142,7 @@ class MainWindow {
     }
 
     void Controls() {
-        serverButton.Content(box_value(running ? L"停止服务" : ready ? L"启动服务" : L"重试"));
+        serverButton.Content(box_value(running ? UiText(L"停止服务", L"Stop service") : ready ? UiText(L"启动服务", L"Start service") : UiText(L"重试", L"Retry")));
         serverButton.IsEnabled(!busy && !exiting);
         pairButton.IsEnabled(running && !busy && !exiting);
         const bool showCode = running && !code.Text().empty();
@@ -201,17 +201,17 @@ class MainWindow {
                     if (failed) failed();
                     if (!connected) {
                         running = false;
-                        status.Text(L"服务进程已退出");
+                        status.Text(UiText(L"服务进程已退出", L"Service process exited"));
                         counts.Text(L"");
                         code.Text(L"");
                         if (!ready) {
                             // The primary button can retry startup after the host is repaired.
-                            serverButton.Content(box_value(L"重试"));
+                            serverButton.Content(box_value(UiText(L"重试", L"Retry")));
                         }
                     }
                     if (!background || !connected) {
-                        Notice(L"操作失败", message, InfoBarSeverity::Error);
-                        Log(hstring(L"操作失败（" + std::wstring(action) + L"）：" + std::wstring(message)));
+                        Notice(UiText(L"操作失败", L"Operation failed"), message, InfoBarSeverity::Error);
+                        Log(hstring(UiText(L"操作失败（", L"Operation failed (") + std::wstring(action) + UiText(L"）：", L"): ") + std::wstring(message)));
                     }
                 }
                 Controls();
@@ -232,7 +232,7 @@ class MainWindow {
             syncingSettings = true;
             autoStartToggle.IsOn(autoStart);
             syncingSettings = false;
-            status.Text(L"已停止");
+            status.Text(UiText(L"已停止", L"Stopped"));
             if (autoStart || explicitStart) window.DispatcherQueue().TryEnqueue([this] { Start(); });
         });
     }
@@ -241,42 +241,42 @@ class MainWindow {
         if (!running || busy || exiting) return;
         Request(L"status", [this](JsonObject const& response) {
             counts.Text(hstring(std::to_wstring(static_cast<long long>(response.GetNamedNumber(L"conversations"))) +
-                L" 个会话  ·  " + std::to_wstring(static_cast<long long>(response.GetNamedNumber(L"events"))) + L" 条事件"));
+                UiText(L" 个会话  ·  ", L" conversations  ·  ") + std::to_wstring(static_cast<long long>(response.GetNamedNumber(L"events"))) + UiText(L" 条事件", L" events")));
         }, JsonObject(), background);
     }
 
     void Start() {
         if (busy || exiting || running) return;
         if (!ready) { Load(true); return; }
-        status.Text(L"正在启动…");
+        status.Text(UiText(L"正在启动…", L"Starting…"));
         Request(L"start", [this](JsonObject const& response) {
             running = true;
-            status.Text(L"正在运行");
+            status.Text(UiText(L"正在运行", L"Running"));
             code.Text(response.GetNamedString(L"pairing_code", L""));
             if (response.GetNamedBoolean(L"pairing_code_pending", false))
-                Notice(L"已有待使用的配对码", L"可以生成新配对码来替换它。");
-            Log(L"服务已启动");
+                Notice(UiText(L"已有待使用的配对码", L"A pairing code is available"), UiText(L"可以生成新配对码来替换它。", L"Generate a new code to replace it."));
+            Log(UiText(L"服务已启动", L"Service started"));
             window.DispatcherQueue().TryEnqueue([this] { Refresh(true); });
-        }, JsonObject(), false, [this] { status.Text(L"启动失败"); });
+        }, JsonObject(), false, [this] { status.Text(UiText(L"启动失败", L"Failed to start")); });
     }
 
     void Stop() {
         if (busy || exiting) return;
-        status.Text(L"正在停止…");
+        status.Text(UiText(L"正在停止…", L"Stopping…"));
         Request(L"stop", [this](auto const&) {
             running = false;
-            status.Text(L"已停止");
+            status.Text(UiText(L"已停止", L"Stopped"));
             counts.Text(L"");
             code.Text(L"");
-            Log(L"服务已停止");
-        }, JsonObject(), false, [this] { status.Text(L"停止失败"); });
+            Log(UiText(L"服务已停止", L"Service stopped"));
+        }, JsonObject(), false, [this] { status.Text(UiText(L"停止失败", L"Failed to stop")); });
     }
 
     void Pair() {
         Request(L"pair", [this](JsonObject const& response) {
             code.Text(response.GetNamedString(L"pairing_code"));
-            Notice(L"已生成配对码");
-            Log(L"已生成新的配对码");
+            Notice(UiText(L"已生成配对码", L"Pairing code generated"));
+            Log(UiText(L"已生成新的配对码", L"New pairing code generated"));
         });
     }
 
@@ -286,9 +286,9 @@ class MainWindow {
             data.SetText(code.Text());
             Clipboard::SetContent(data);
             Clipboard::Flush();
-            Notice(L"已复制配对码");
+            Notice(UiText(L"已复制配对码", L"Pairing code copied"));
         } catch (hresult_error const& error) {
-            Notice(L"无法复制配对码", error.message(), InfoBarSeverity::Error);
+            Notice(UiText(L"无法复制配对码", L"Could not copy pairing code"), error.message(), InfoBarSeverity::Error);
         }
     }
 
@@ -318,7 +318,7 @@ class MainWindow {
             check_hresult(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
                 __uuidof(IFileOpenDialog), dialog.put_void()));
             check_hresult(dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST));
-            check_hresult(dialog->SetTitle(L"选择归档文件夹"));
+            check_hresult(dialog->SetTitle(UiText(L"选择归档文件夹", L"Select archive folder")));
             com_ptr<IShellItem> current;
             if (SUCCEEDED(SHCreateItemFromParsingName(root.c_str(), nullptr, IID_PPV_ARGS(current.put()))))
                 dialog->SetFolder(current.get());
@@ -333,7 +333,7 @@ class MainWindow {
             CoTaskMemFree(path);
             Save(selected, autoStart);
         } catch (hresult_error const& ex) {
-            Notice(L"无法选择归档文件夹", ex.message(), InfoBarSeverity::Error);
+            Notice(UiText(L"无法选择归档文件夹", L"Could not select folder"), ex.message(), InfoBarSeverity::Error);
         }
     }
 
@@ -347,14 +347,14 @@ class MainWindow {
         const auto attributes = GetFileAttributesW(root.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
             Restore();
-            Notice(L"归档文件夹尚未创建");
+            Notice(UiText(L"归档文件夹尚未创建", L"Archive folder has not been created"));
             return;
         }
-        Open(root, L"无法打开归档文件夹");
+        Open(root, UiText(L"无法打开归档文件夹", L"Could not open archive folder"));
     }
 
     void OpenViewer() {
-        if (running) Open(hstring(std::wstring(url) + L"/viewer"), L"无法打开查看器");
+        if (running) Open(hstring(std::wstring(url) + L"/viewer"), UiText(L"无法打开查看器", L"Could not open viewer"));
     }
 
     void Restore() {
@@ -381,7 +381,7 @@ class MainWindow {
     void Exit() {
         if (exiting) return;
         exiting = true;
-        status.Text(L"正在退出…");
+        status.Text(UiText(L"正在退出…", L"Exiting…"));
         timer.Stop();
         Controls();
         if (busy) return;
@@ -442,7 +442,7 @@ class MainWindow {
     }
 
     void Build() {
-        startupStage = L"初始化导航";
+        startupStage = UiText(L"初始化导航", L"Initializing navigation");
         NavigationView navigation;
         navigation.PaneDisplayMode(NavigationViewPaneDisplayMode::Auto);
         navigation.CompactModeThresholdWidth(520);
@@ -452,10 +452,10 @@ class MainWindow {
         navigation.IsSettingsVisible(false);
         navigation.AlwaysShowHeader(false);
 
-        startupStage = L"创建概览页";
+        startupStage = UiText(L"创建概览页", L"Creating overview");
         auto overview = Column(16);
         auto service = Column();
-        status = Label(L"正在读取配置…", L"SubtitleTextBlockStyle");
+        status = Label(UiText(L"正在读取配置…", L"Reading settings…"), L"SubtitleTextBlockStyle");
         counts = Label(L"");
         address = Label(L"");
         address.IsTextSelectionEnabled(true);
@@ -473,10 +473,10 @@ class MainWindow {
         commands.DefaultLabelPosition(CommandBarDefaultLabelPosition::Right);
         commands.OverflowButtonVisibility(CommandBarOverflowButtonVisibility::Auto);
         AppBarButton viewer, folder;
-        viewer.Label(L"打开查看器");
+        viewer.Label(UiText(L"打开查看器", L"Open viewer"));
         viewer.Icon(SymbolIcon(Symbol::OpenFile));
         viewer.Click([this](auto&&, auto&&) { OpenViewer(); });
-        folder.Label(L"打开归档文件夹");
+        folder.Label(UiText(L"打开归档文件夹", L"Open folder"));
         folder.Icon(SymbolIcon(Symbol::Folder));
         folder.Click([this](auto&&, auto&&) { OpenFolder(); });
         commands.PrimaryCommands().Append(viewer);
@@ -484,12 +484,12 @@ class MainWindow {
         overview.Children().Append(commands);
 
         auto pairing = Column();
-        pairing.Children().Append(Label(L"与扩展配对", L"SubtitleTextBlockStyle"));
-        pairButton = Action(L"生成配对码", [this] { AfterPoll([this] { Pair(); }); });
-        copyButton = Action(L"复制配对码", [this] { Copy(); });
+        pairing.Children().Append(Label(UiText(L"与扩展配对", L"Pair extension"), L"SubtitleTextBlockStyle"));
+        pairButton = Action(UiText(L"生成配对码", L"Generate code"), [this] { AfterPoll([this] { Pair(); }); });
+        copyButton = Action(UiText(L"复制配对码", L"Copy code"), [this] { Copy(); });
         code = TextBox();
         code.IsReadOnly(true);
-        code.Header(box_value(L"一次性配对码"));
+        code.Header(box_value(UiText(L"一次性配对码", L"One-time pairing code")));
         StackPanel pairingActions;
         pairingActions.Orientation(Orientation::Horizontal);
         pairingActions.Spacing(8);
@@ -499,12 +499,12 @@ class MainWindow {
         pairing.Children().Append(pairingActions);
         overview.Children().Append(Card(pairing));
 
-        startupStage = L"创建诊断页";
+        startupStage = UiText(L"创建诊断页", L"Creating diagnostics");
         auto diagnostics = Column(16);
-        refreshButton = Action(L"刷新归档计数", [this] { AfterPoll([this] { Refresh(false); }); });
+        refreshButton = Action(UiText(L"刷新归档计数", L"Refresh counts"), [this] { AfterPoll([this] { Refresh(false); }); });
         diagnostics.Children().Append(refreshButton);
         activity = TextBox();
-        activity.Header(box_value(L"本次运行记录"));
+        activity.Header(box_value(UiText(L"本次运行记录", L"Session log")));
         activity.IsReadOnly(true);
         activity.AcceptsReturn(true);
         activity.TextWrapping(TextWrapping::Wrap);
@@ -512,42 +512,42 @@ class MainWindow {
         ScrollViewer::SetVerticalScrollBarVisibility(activity, ScrollBarVisibility::Auto);
         diagnostics.Children().Append(activity);
 
-        startupStage = L"创建设置页";
+        startupStage = UiText(L"创建设置页", L"Creating settings");
         auto settings = Column(16);
         auto storage = Column();
-        storage.Children().Append(Label(L"归档文件夹", L"SubtitleTextBlockStyle"));
+        storage.Children().Append(Label(UiText(L"归档文件夹", L"Archive folder"), L"SubtitleTextBlockStyle"));
         folderPath = Label(L"");
         folderPath.IsTextSelectionEnabled(true);
         storage.Children().Append(folderPath);
-        chooseButton = Action(L"选择文件夹", [this] { ChooseFolder(); });
+        chooseButton = Action(UiText(L"选择文件夹", L"Choose folder"), [this] { ChooseFolder(); });
         storage.Children().Append(chooseButton);
         settings.Children().Append(Card(storage));
         autoStartToggle = ToggleSwitch();
-        autoStartToggle.Header(box_value(L"打开应用时启动服务"));
-        autoStartToggle.OnContent(box_value(L"开"));
-        autoStartToggle.OffContent(box_value(L"关"));
+        autoStartToggle.Header(box_value(UiText(L"打开应用时启动服务", L"Start service when the app opens")));
+        autoStartToggle.OnContent(box_value(UiText(L"开", L"On")));
+        autoStartToggle.OffContent(box_value(UiText(L"关", L"Off")));
         autoStartToggle.Toggled([this](auto&&, auto&&) {
             if (ready && !syncingSettings) {
                 AfterPoll([this] { Save(root, autoStartToggle.IsOn()); });
             }
         });
         settings.Children().Append(Card(autoStartToggle));
-        settings.Children().Append(Action(L"退出应用", [this] { Exit(); }));
+        settings.Children().Append(Action(UiText(L"退出应用", L"Quit app"), [this] { Exit(); }));
 
-        auto homePage = Page(L"概览", overview);
-        auto diagPage = Page(L"诊断", diagnostics);
-        auto settingsPage = Page(L"设置", settings);
+        auto homePage = Page(UiText(L"概览", L"Overview"), overview);
+        auto diagPage = Page(UiText(L"诊断", L"Diagnostics"), diagnostics);
+        auto settingsPage = Page(UiText(L"设置", L"Settings"), settings);
         NavigationViewItem home, diag, settingsItem;
-        home.Content(box_value(L"概览"));
+        home.Content(box_value(UiText(L"概览", L"Overview")));
         home.Icon(SymbolIcon(Symbol::Home));
-        diag.Content(box_value(L"诊断"));
+        diag.Content(box_value(UiText(L"诊断", L"Diagnostics")));
         diag.Icon(SymbolIcon(Symbol::ReportHacked));
         Automation::AutomationProperties::SetAutomationId(home, L"OverviewPage");
         Automation::AutomationProperties::SetAutomationId(diag, L"DiagnosticsPage");
         Automation::AutomationProperties::SetAutomationId(settingsItem, L"SettingsPage");
         navigation.MenuItems().Append(home);
         navigation.MenuItems().Append(diag);
-        settingsItem.Content(box_value(L"设置"));
+        settingsItem.Content(box_value(UiText(L"设置", L"Settings")));
         settingsItem.Icon(SymbolIcon(Symbol::Setting));
         navigation.FooterMenuItems().Append(settingsItem);
 
@@ -579,7 +579,7 @@ class MainWindow {
 
         viewerButton = viewer;
         folderButton = folder;
-        startupStage = L"设置 WinUI 标题栏";
+        startupStage = UiText(L"设置 WinUI 标题栏", L"Setting up title bar");
         Grid shell;
         RowDefinition titleRow;
         titleRow.Height({48, GridUnitType::Pixel});
@@ -605,10 +605,10 @@ class MainWindow {
 
 public:
     MainWindow() {
-        startupStage = L"创建窗口";
+        startupStage = UiText(L"创建窗口", L"Creating window");
         window.Title(L"CCA Archive Server");
         window.SystemBackdrop(Media::MicaBackdrop());
-        startupStage = L"获取原生窗口";
+        startupStage = UiText(L"获取原生窗口", L"Getting window handle");
         EnumThreadWindows(GetCurrentThreadId(), [](HWND candidate, LPARAM destination) -> BOOL {
             wchar_t title[32]{};
             GetWindowTextW(candidate, title, ARRAYSIZE(title));
@@ -628,7 +628,7 @@ public:
             area.top + (area.bottom - area.top - height) / 2, width, height
         });
         Build();
-        startupStage = L"注册系统托盘";
+        startupStage = UiText(L"注册系统托盘", L"Registering tray icon");
         image = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1));
         SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(image));
         const auto smallIcon = LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON,
@@ -650,10 +650,10 @@ public:
         timer.Interval(std::chrono::seconds(3));
         timer.Tick([this](auto&&, auto&&) { Refresh(true); });
         timer.Start();
-        startupStage = L"显示窗口";
+        startupStage = UiText(L"显示窗口", L"Showing window");
         window.Activate();
         if (!trayReady) {
-            Log(L"系统托盘不可用");
+            Log(UiText(L"系统托盘不可用", L"System tray unavailable"));
         }
         Load();
     }
@@ -689,7 +689,7 @@ struct CcaApp : ApplicationT<CcaApp, Markup::IXamlMetadataProvider> {
         return provider;
     }
     void OnLaunched(LaunchActivatedEventArgs const&) try {
-        startupStage = L"加载 WinUI 控件资源";
+        startupStage = UiText(L"加载 WinUI 控件资源", L"Loading WinUI resources");
         XamlTypeInfo::XamlControlsXamlMetaDataProvider::Initialize();
         auto resources = Resources();
         if (!resources) {
@@ -697,7 +697,7 @@ struct CcaApp : ApplicationT<CcaApp, Markup::IXamlMetadataProvider> {
             Resources(resources);
         }
         resources.MergedDictionaries().Append(XamlControlsResources());
-        startupStage = L"初始化主窗口";
+        startupStage = UiText(L"初始化主窗口", L"Initializing main window");
         mainWindow = std::make_unique<MainWindow>();
     } catch (hresult_error const& ex) {
         launchResult = 1;
@@ -725,7 +725,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const auto existed = GetLastError() == ERROR_ALREADY_EXISTS;
         check_bool(instance.value != nullptr);
         if (existed) {
-            MessageBoxW(nullptr, L"CCA Archive Server 已在运行。请从系统托盘打开。", L"CCA Archive Server", MB_OK | MB_ICONINFORMATION);
+            MessageBoxW(nullptr, UiText(L"CCA Archive Server 已在运行。请从系统托盘打开。", L"CCA Archive Server is already running. Open it from the system tray."), L"CCA Archive Server", MB_OK | MB_ICONINFORMATION);
             return 1;
         }
         SetCurrentProcessExplicitAppUserModelID(L"CCA.Archive.Server.V2");
