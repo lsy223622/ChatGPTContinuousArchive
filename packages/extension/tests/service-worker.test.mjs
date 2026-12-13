@@ -847,6 +847,7 @@ test("service-worker: scheduled captures pause while hidden and reuse their own 
   assert.equal(progress.savedImages, 1);
   assert.equal(await service.captureScheduledPage({id:"another",firstVisibleMessageId:"first"}, () => null), null);
   assert.equal(tab.url, "https://chatgpt.com/c/another");
+  tab.url = "https://chatgpt.com/g/g-project/c/another";
   await service.closeScanWindow();
   assert.deepEqual(tabActions.slice(1), [9,9]);
   await service.openScanWindow(fakes.chrome.tabs, "another");

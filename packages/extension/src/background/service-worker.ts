@@ -1136,7 +1136,8 @@ namespace CCA {
       if (!isRecord(saved) || typeof saved.id !== "number" || typeof saved.windowId !== "number") return null;
       try {
         const tab = await tabs.get?.(saved.id);
-        if (tab && tab.windowId === saved.windowId && (tab.pendingUrl || tab.url) === saved.url) return saved.id;
+        const current = (tab?.pendingUrl || tab?.url || "").match(CHATGPT_CONVERSATION_URL)?.[1];
+        if (current && tab?.windowId === saved.windowId && CHATGPT_CONVERSATION_PREFIX + current === saved.url) return saved.id;
       } catch { /* User closed the scan window. */ }
       return null;
     }
