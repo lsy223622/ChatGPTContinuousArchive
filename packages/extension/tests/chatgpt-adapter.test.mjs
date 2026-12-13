@@ -193,6 +193,20 @@ test("live adapter: modern DIL child ids do not become extra messages", () => {
   assert.equal(page.messages.map((message) => message.role).join(","), "user,assistant");
 });
 
+test("live adapter keeps each independently attributed DIL reply through the final message", () => {
+  const { CCA } = load();
+  const fixture = createModernChatGptFixture({
+    turns: [{ userId: "user-id", userText: "Question" }],
+  });
+  const turn = fixture.activeMain.querySelector("[data-turn-key]");
+  for (const id of ["first", "final"]) {
+    const body = createNode("div", {"data-dil-message-id": id}, [createNode("p", {}, [], id)]);
+    turn.children.push(createNode("div", {"data-dil-source-message-id": id}, [body]));
+  }
+  const page = read(CCA, fixture).page;
+  assert.equal(page.messages.map(m => m.messageKey).join(","), "chatgpt:user-id,chatgpt:first,chatgpt:final");
+});
+
 test("live adapter: generated gallery is an image-only assistant reply with a stable asset key", () => {
   const { CCA } = load();
   const fixture = createModernChatGptFixture({

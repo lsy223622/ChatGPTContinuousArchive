@@ -1137,6 +1137,21 @@ namespace CCA {
     const dilRoots = toArray(turn.querySelectorAll("[data-dil-message-id]")).filter(
       (root) => modernTextLength(root) > 0,
     );
+    // A single turn can contain several independently attributed responses.
+    if (dilRoots.length > 1) {
+      const sources = new Set(toArray(turn.querySelectorAll("[data-dil-source-message-id]"))
+        .map(source => modernId(attrText(source, "data-dil-source-message-id"))));
+      const seen = new Set<string>();
+      const responses = [];
+      for (const root of dilRoots) {
+        const id = modernId(attrText(root, "data-dil-message-id"));
+        if (id && sources.has(id) && !seen.has(id)) {
+          seen.add(id);
+          responses.push({ root, id, suspectedDilFallback: false });
+        }
+      }
+      if (responses.length > 1) return responses;
+    }
     if (dilRoots.length === 0) {
       return toArray(turn.querySelectorAll("[data-response-body]"))
         .filter((root) => root.querySelector(GENERATED_GALLERY) !== null)
