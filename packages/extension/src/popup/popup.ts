@@ -227,7 +227,26 @@ namespace CCA {
   }
 
 
+  const captureErrors: Record<string, string> = {
+    history_pending: "Conversation history or attachments still need syncing.",
+    media_message_missing: "Some messages with images were skipped. Keep the scan window visible and retry.",
+    media_incomplete: "Some images did not load or could not be saved.",
+    attachments_incomplete: "Some attachments are waiting or failed.",
+    top_unverified: "The first message could not be verified.",
+    bottom_unverified: "The last message could not be verified.",
+    delivery_pending: "Events are still waiting for archive confirmation.",
+    delivery_rejected: "Some events need attention in the delivery queue.",
+    capture_interrupted: "The browser interrupted the capture.",
+    capture_connection_lost: "Lost the connection to the conversation tab. Refresh that tab and retry.",
+    thread_changed: "The conversation tab changed during capture.",
+    thread_not_ready: "The conversation did not finish loading.",
+    top_not_reached: "Could not verify the first message before the scroll timed out.",
+    scroll_stalled: "The conversation stopped responding to scrolling.",
+    scroll_limit: "The conversation exceeded the scroll limit.",
+  };
+
   function errorText(code: string): string {
+    if (Object.hasOwn(captureErrors, code)) return captureErrors[code];
     switch (code) {
       case "invalid_server_url":
         return "Archive URL must be http://127.0.0.1[:port].";
@@ -821,25 +840,9 @@ namespace CCA {
         const name = stringField(capture, "title");
         this.setText("activity-title", label);
         const reason = stringField(capture, "reason");
-        const limits: Record<string, string> = {
-          history_pending: "Conversation history or attachments still need syncing.",
-          media_incomplete: "Some images did not load or could not be saved.",
-          attachments_incomplete: "Some attachments are waiting or failed.",
-          top_unverified: "The first message could not be verified.",
-          bottom_unverified: "The last message could not be verified.",
-          delivery_pending: "Events are still waiting for archive confirmation.",
-          delivery_rejected: "Some events need attention in the delivery queue.",
-          capture_interrupted: "The browser interrupted the capture.",
-          capture_connection_lost: "Lost the connection to the conversation tab. Refresh that tab and retry.",
-          thread_changed: "The conversation tab changed during capture.",
-          thread_not_ready: "The conversation did not finish loading.",
-          top_not_reached: "Could not verify the first message before the scroll timed out.",
-          scroll_stalled: "The conversation stopped responding to scrolling.",
-          scroll_limit: "The conversation exceeded the scroll limit.",
-        };
         const detail = phase === "scrolling" || phase === "seeking_top"
           ? "Leave the conversation tab open and avoid scrolling or navigating."
-          : reason && reason !== "capture_stopped" ? limits[reason] ?? errorText(reason) : "";
+          : reason && reason !== "capture_stopped" ? errorText(reason) : "";
         this.setText("activity-detail", [name, detail].filter(Boolean).join(" · "));
         const images = numberField(capture, "images");
         const saved = numberField(capture, "savedImages");
@@ -1289,6 +1292,7 @@ namespace CCA {
         if (typeof row.setAttribute === "function") row.setAttribute("class", "retry-item");
         const label = doc.createElement("span");
         label.textContent = this.failedItemLabel(item);
+        if (item.lastError) label.setAttribute?.("title", item.lastError);
         if (typeof row.appendChild === "function") row.appendChild(label);
         const retry = doc.createElement("button");
         if (typeof retry.setAttribute === "function") retry.setAttribute("type", "button");
@@ -1345,7 +1349,7 @@ namespace CCA {
 
     private failedItemLabel(item: HistoryFailedItem): string {
       const title = this.displayTitle(item.title, item.id);
-      const error = item.lastError !== null ? `: ${item.lastError}` : "";
+      const error = item.lastError !== null ? `: ${errorText(item.lastError)}` : "";
       const attempts =
         item.attempts > 0 ? ` (${item.attempts} attempt${item.attempts === 1 ? "" : "s"})` : "";
       return `${title}${error}${attempts}`;

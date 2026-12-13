@@ -1023,6 +1023,11 @@ test("service-worker: a long captured reply advances only as far as the next laz
   const reason = await service.sweepFullThread(1, CONVERSATION_ID, "reply", service.config.account_scope, () => null);
   assert.equal(reason, null);
   assert.deepEqual(offsets.slice(0,3), [600, 2400, 5800]);
+  const sweep = () => service.sweepFullThread(1, CONVERSATION_ID, "reply", service.config.account_scope,
+    () => null, ["chatgpt:middle"]);
+  assert.equal(await sweep(), "media_message_missing");
+  fakes.chrome.tabs.sendMessage = async () => ({ok: true, messages: ["chatgpt:middle", "chatgpt:reply"]});
+  assert.equal(await sweep(), null);
 });
 
 test("service-worker: full thread capture opens the conversation tab when needed", async () => {

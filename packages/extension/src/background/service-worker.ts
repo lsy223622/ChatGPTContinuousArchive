@@ -1183,7 +1183,7 @@ namespace CCA {
           await this.updateFullCapture({ tabId });
           await this.waitForTabComplete(tabs, tabId);
           const reason = stop() ?? (await this.capturePageWindow(
-            tabId, id, item.firstVisibleMessageId ?? null, item.lastVisibleMessageId ?? null, scope, stop,
+            tabId, id, item.firstVisibleMessageId ?? null, item.lastVisibleMessageId ?? null, scope, stop, item.mediaMessageRefs,
           )).reason;
           return { ok: reason === null, reason };
         } catch {
@@ -1220,8 +1220,9 @@ namespace CCA {
         await this.updateFullCapture({
           phase: "seeking_top", title: isRecord(sync) && typeof sync.title === "string" ? sync.title : null,
         });
-        const capture = await this.capturePageWindow(tabId, conversationId, firstMessageId, lastMessageId, scope, () => null);
-        if (capture.reason && !["media_incomplete", "top_unverified", "bottom_unverified"].includes(capture.reason)) {
+        const capture = await this.capturePageWindow(tabId, conversationId, firstMessageId, lastMessageId, scope, () => null,
+          isRecord(sync) && Array.isArray(sync.mediaMessageRefs) ? sync.mediaMessageRefs : []);
+        if (capture.reason && !["media_message_missing", "media_incomplete", "top_unverified", "bottom_unverified"].includes(capture.reason)) {
           return { ok: false, conversationId, reason: capture.reason, sync };
         }
         if (!capture.reason) await this.history?.pageCaptured(conversationId);
@@ -1255,6 +1256,7 @@ namespace CCA {
     private async capturePageWindow(
       tabId: number, conversationId: string, firstMessageId: string | null, lastMessageId: string | null,
       scope: string, interrupted: () => string | null,
+      mediaRefs: string[] = [],
     ): Promise<{ reason: string | null; scroll?: { scrolled: boolean; rounds: number; height: number } }> {
       await this.updateFullCapture({ phase: "seeking_top" });
       let scroll = await this.scrollConversationToTop(tabId, conversationId, firstMessageId);
@@ -1265,7 +1267,7 @@ namespace CCA {
         scroll = await this.scrollConversationToTop(tabId, conversationId, firstMessageId);
       }
       if (!scroll.ok && scroll.reason !== "top_unverified") return { reason: scroll.reason };
-      const result = await this.sweepFullThread(tabId, conversationId, lastMessageId, scope, interrupted);
+      const result = await this.sweepFullThread(tabId, conversationId, lastMessageId, scope, interrupted, mediaRefs);
       return scroll.ok ? { reason: result, scroll: scroll.scroll } : { reason: result ?? scroll.reason };
     }
 
@@ -1284,6 +1286,7 @@ namespace CCA {
 
     private async sweepFullThread(
       tabId: number, conversationId: string, lastMessageId: string | null, scope: string, interrupted: () => string | null,
+      mediaRefs: string[] = [],
     ): Promise<string | null> {
       const tabs = this.chrome.tabs;
       const scripting = (this.chrome as unknown as { scripting?: CaptureScriptingLike }).scripting;
@@ -1439,6 +1442,7 @@ namespace CCA {
             await this.updateFullCapture({ pendingEvents });
             if (pendingEvents) return "delivery_pending";
             if (delivery.rejected > rejectedBefore) return "delivery_rejected";
+            if (mediaRefs.some(ref => !messages.has(ref))) return "media_message_missing";
             if (images.size > saved.size || loading) return "media_incomplete";
             return null;
           }

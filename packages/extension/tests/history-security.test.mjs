@@ -197,7 +197,7 @@ test("attachment lookup separates sign-in, access denied, missing files and thro
   const expectations = [
     [401, "queued", "file_auth_required", 0, "auth_required"],
     [403, "failed", "file_access_denied", 1, null],
-    [404, "queued", "file_not_found", 1, null],
+    [404, "failed", "file_not_found", 1, null],
     [410, "failed", "file_gone", 1, null],
     [429, "queued", "rate_limited", 0, "rate_limited"],
   ];
@@ -713,7 +713,7 @@ test("full and incremental scans share a durable page queue while only full refr
             id: "message-first", author: { role: "assistant" }, content: { content_type: "text", parts: ["Synthetic\n\n<AsyncImage query=\"example\"/>"] },
           } } },
         }),
-      capturePage: async (item) => { starts.push([item.id, item.firstVisibleMessageId]); return null; },
+      capturePage: async (item) => { assert.deepEqual([...item.mediaMessageRefs], ["chatgpt:message-first"]); starts.push([item.id, item.firstVisibleMessageId]); return null; },
     });
     if (full) await sync.fullScan();
     else assert.equal((await sync.tick()).phase, "discover");

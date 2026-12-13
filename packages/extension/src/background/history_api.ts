@@ -219,6 +219,7 @@ namespace CCA {
     capturedUpdateTime: string | null;
     firstVisibleMessageId?: string;
     lastVisibleMessageId?: string;
+    mediaMessageRefs?: string[];
     pageCapture?: { status: "queued" | "done" | "partial"; attempts: number; notBefore: number | null; reason: string | null };
     status: "queued" | "done" | "failed";
     attempts: number;
@@ -374,6 +375,8 @@ namespace CCA {
                         : null,
                       firstVisibleMessageId: typeof item.firstVisibleMessageId === "string"
                         ? item.firstVisibleMessageId : undefined,
+                      mediaMessageRefs: Array.isArray(item.mediaMessageRefs)
+                        ? item.mediaMessageRefs.filter((ref): ref is string => typeof ref === "string") : undefined,
                       lastVisibleMessageId: typeof item.lastVisibleMessageId === "string"
                         ? item.lastVisibleMessageId : undefined,
                       pageCapture: page && (page.status === "queued" || page.status === "done" || page.status === "partial") ? {
@@ -867,6 +870,7 @@ namespace CCA {
       queued: boolean;
       firstVisibleMessageId?: string;
       lastVisibleMessageId?: string;
+      mediaMessageRefs?: string[];
       reason?: string;
     }> {
       if (includeFirstMessage && this.tickInFlight) await this.tickInFlight;
@@ -907,6 +911,7 @@ namespace CCA {
         queued: item.status === "queued",
         ...(includeFirstMessage && item.firstVisibleMessageId
           ? { firstVisibleMessageId: item.firstVisibleMessageId } : {}),
+        ...(includeFirstMessage ? { mediaMessageRefs: item.mediaMessageRefs } : {}),
         ...(includeFirstMessage && item.lastVisibleMessageId
           ? { lastVisibleMessageId: item.lastVisibleMessageId } : {}),
         ...(reason === undefined ? {} : { reason }),
@@ -1223,12 +1228,24 @@ namespace CCA {
         ? observation.visible_message_refs : [];
       const firstRef = refs[0];
       const lastRef = refs[refs.length - 1];
-      const unchangedPage = next.pageCapture?.status === "done" && next.capturedUpdateTime !== null &&
+      const media = new Set<string>();
+      for (const event of events) {
+        const payload = event.payload;
+        if (event.event_type === "message_observed" && isRecord(payload) && payload.role === "assistant" &&
+            typeof payload.message_key === "string" && typeof payload.text === "string" &&
+            /<(?:AsyncImage|AsyncImageGroup|ImageCollage)\b/i.test(payload.text)) {
+          media.add(payload.message_key);
+        }
+      }
+      const required = refs.filter((ref): ref is string => typeof ref === "string" && media.has(ref));
+      const unchangedPage = JSON.stringify(next.mediaMessageRefs) === JSON.stringify(required) &&
+        next.pageCapture?.status === "done" && next.capturedUpdateTime !== null &&
         next.capturedUpdateTime === this.updateTime(detail.value) &&
         lastRef === "chatgpt:" + next.lastVisibleMessageId && firstRef === "chatgpt:" + next.firstVisibleMessageId;
+      next.mediaMessageRefs = required;
       next.firstVisibleMessageId = typeof firstRef === "string" ? firstRef.slice("chatgpt:".length) : undefined;
       next.lastVisibleMessageId = typeof lastRef === "string" ? lastRef.slice("chatgpt:".length) : undefined;
-      if (conversationId === undefined && this.env.capturePage && this.needsPageCapture(events)) {
+      if (conversationId === undefined && this.env.capturePage && (required.length > 0 || (!refs.length && media.size > 0))) {
         if (!unchangedPage) next.pageCapture = { status: "queued", attempts: 0, notBefore: null, reason: null };
       } else if (conversationId === undefined) {
         next.pageCapture = undefined;
@@ -1252,16 +1269,6 @@ namespace CCA {
       state.lastError = null;
       await this.save();
       return { ok: true, captured: next.id, done: state.doneCount };
-    }
-
-    private needsPageCapture(events: Envelope[]): boolean {
-      for (const event of events) {
-        if (event.event_type !== "message_observed" || !isRecord(event.payload)) continue;
-        if (typeof event.payload.text === "string" && /<(?:AsyncImage|AsyncImageGroup|ImageCollage)\b/i.test(event.payload.text)) {
-          return true;
-        }
-      }
-      return false;
     }
 
     private async captureQueuedPage(state: HistoryApiState, item: HistoryApiItem): Promise<Record<string, unknown>> {
@@ -2028,7 +2035,7 @@ namespace CCA {
       } else if (status === 403) {
         this.recordAssetFailure(task, state, "file_access_denied", true);
       } else {
-        this.recordAssetFailure(task, state, status === 410 ? "file_gone" : "file_not_found", status === 410);
+        this.recordAssetFailure(task, state, status === 410 ? "file_gone" : "file_not_found", true);
       }
       return true;
     }
