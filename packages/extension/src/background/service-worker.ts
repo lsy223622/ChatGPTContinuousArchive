@@ -76,12 +76,15 @@ namespace CCA {
   // The browser page capture shares one job between manual and scheduled work.
   interface CaptureTabLike {
     id?: number;
+    windowId?: number;
+    pendingUrl?: string;
     active?: boolean;
     url?: string;
     status?: string;
   }
 
   interface CaptureTabsLike {
+    update?(tabId: number, properties: {url: string}): Promise<CaptureTabLike>;
     query(queryInfo: Record<string, unknown>): Promise<CaptureTabLike[]> | CaptureTabLike[];
     create?(createProperties: Record<string, unknown>): Promise<CaptureTabLike> | CaptureTabLike;
     get?(tabId: number): Promise<CaptureTabLike> | CaptureTabLike;
@@ -101,8 +104,9 @@ namespace CCA {
   const FULL_CAPTURE_MAX_WINDOWS = 2400;
   const FULL_CAPTURE_BOTTOM_WAIT_WINDOWS = 20;
   const FULL_CAPTURE_SESSION_KEY = "cca.full_capture";
+  const SCAN_TAB_KEY = "cca.scan_tab";
 
-  type FullCapturePhase = "opening" | "syncing" | "seeking_top" | "scrolling" |
+  type FullCapturePhase = "opening" | "syncing" | "seeking_top" | "scrolling" | "waiting_visible" |
     "saving" | "attachments" | "completed" | "partial" | "failed" | "stopped";
 
   interface FullCaptureStatus {
@@ -325,6 +329,7 @@ namespace CCA {
         fetch: this.fetchImpl,
         accountScope: this.config.account_scope,
         capturePage: (item, interrupted) => this.captureScheduledPage(item, interrupted),
+        finishPageBatch: () => this.closeScanWindow(),
         canCapturePage: () => this.config.capture_enabled && !!this.config.token,
         historyBusy: () => this.fullCaptureRunning,
         setAccountScope: async (scope: string) => {
@@ -873,6 +878,7 @@ namespace CCA {
             return { ok: true };
           case "cca.history.stop":
             if (senderKind !== "extension") return { ok: false, error_code: "forbidden_sender" };
+            if (this.fullCaptureStatus?.automatic) this.fullCaptureStop = true;
             return await this.history?.stop();
           case "cca.history.tick":
             if (senderKind !== "extension") return { ok: false, error_code: "forbidden_sender" };
@@ -1095,7 +1101,8 @@ namespace CCA {
       if (conversationId === null) return { ok: false, reason: "not_chatgpt_tab", conversationId };
       if (this.fullCaptureRunning) return { ok: false, reason: "capture_busy" };
       const id = conversationId;
-      const work = this.startFullCapture(id, null, false, () => this.runFullCapture(tabs, id));
+      const work = this.startFullCapture(id, null, false, () => this.runFullCapture(tabs, id))
+        .finally(() => this.closeScanWindow());
       if (message.background === true) {
         void work.catch(() => undefined);
         return { ok: true, started: true, conversationId };
@@ -1124,27 +1131,53 @@ namespace CCA {
       }).finally(() => { this.fullCaptureRunning = false; });
     }
 
+    private async ownedScanTab(tabs: CaptureTabsLike): Promise<number | null> {
+      const saved = (await this.chrome.storage.session?.get(SCAN_TAB_KEY))?.[SCAN_TAB_KEY];
+      if (!isRecord(saved) || typeof saved.id !== "number" || typeof saved.windowId !== "number") return null;
+      try {
+        const tab = await tabs.get?.(saved.id);
+        if (tab && tab.windowId === saved.windowId && (tab.pendingUrl || tab.url) === saved.url) return saved.id;
+      } catch { /* User closed the scan window. */ }
+      return null;
+    }
+
+    private async openScanWindow(tabs: CaptureTabsLike, conversationId: string): Promise<number | null> {
+      const url = CHATGPT_CONVERSATION_PREFIX + conversationId;
+      const id = await this.ownedScanTab(tabs);
+      const windows = (this.chrome as unknown as { windows: {
+        create(options: Record<string, unknown>): Promise<{tabs?: CaptureTabLike[]}>;
+      } }).windows;
+      const tab = id !== null && tabs.update ? await tabs.update(id, {url}) :
+        (await windows.create({url, type: "popup", focused: true, width: 1040, height: 880})).tabs?.[0];
+      if (tab?.id === undefined || tab.windowId === undefined) return null;
+      await this.chrome.storage.session?.set({[SCAN_TAB_KEY]: {id: tab.id, windowId: tab.windowId, url}});
+      return tab.id;
+    }
+
+    private async closeScanWindow(): Promise<void> {
+      if (this.fullCaptureRunning) return;
+      const tabs = (this.chrome as unknown as { tabs?: CaptureTabsLike }).tabs;
+      if (!tabs?.remove) return;
+      const id = await this.ownedScanTab(tabs);
+      if (id === null || this.fullCaptureRunning) return;
+      await this.chrome.storage.session?.set({[SCAN_TAB_KEY]: null});
+      try { await tabs.remove(id); } catch { /* Already closed. */ }
+    }
+
     private async captureScheduledPage(item: HistoryApiItem, interrupted: () => string | null): Promise<string | null> {
       const tabs = (this.chrome as unknown as { tabs?: CaptureTabsLike }).tabs;
-      if (!tabs?.create || !tabs.remove) return "capture_unavailable";
+      if (!tabs?.get || !tabs.remove) return "capture_unavailable";
       const id = normalizeConversationId(item.id);
       if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) return "thread_not_ready";
-      const previous = await this.getFullCaptureStatus();
-      if (this.fullCaptureRunning) return "capture_busy";
-      if (previous?.automatic && previous.tabId !== undefined) {
-        await this.closeScheduledTab(tabs, previous.tabId, previous.conversationId);
-      }
       if (this.fullCaptureRunning) return "capture_busy";
       const scope = this.config.account_scope;
       const stop = () => interrupted() ?? (this.config.capture_enabled && this.config.token ? null : "capture_disabled");
       const deferred = stop();
       if (deferred) return deferred;
       const result = await this.startFullCapture(id, item.title ?? null, true, async () => {
-        let tabId: number | undefined;
         try {
           await this.updateFullCapture({ phase: "opening" });
-          const tab = await tabs.create!({ url: CHATGPT_CONVERSATION_PREFIX + id, active: false });
-          tabId = tab.id;
+          const tabId = await this.openScanWindow(tabs, id);
           if (typeof tabId !== "number") return { ok: false, reason: "thread_not_ready" };
           await this.updateFullCapture({ tabId });
           await this.waitForTabComplete(tabs, tabId);
@@ -1155,21 +1188,10 @@ namespace CCA {
         } catch {
           return { ok: false, reason: "capture_failed" };
         } finally {
-          if (tabId !== undefined) await this.closeScheduledTab(tabs, tabId, id);
           await this.updateFullCapture({ tabId: undefined });
         }
       });
       return result.ok === true ? null : typeof result.reason === "string" ? result.reason : "capture_failed";
-    }
-
-    private async closeScheduledTab(tabs: CaptureTabsLike, tabId: number, conversationId: string): Promise<void> {
-      try {
-        const tab = await tabs.get?.(tabId);
-        const id = tab?.url?.match(CHATGPT_CONVERSATION_URL)?.[1];
-        if (tab?.active === false && id?.toLowerCase() === conversationId.toLowerCase()) await tabs.remove?.(tabId);
-      } catch {
-        // The tab may have been closed by the user.
-      }
     }
 
     private async runFullCapture(tabs: CaptureTabsLike, conversationId: string): Promise<Record<string, unknown>> {
@@ -1234,10 +1256,29 @@ namespace CCA {
       scope: string, interrupted: () => string | null,
     ): Promise<{ reason: string | null; scroll?: { scrolled: boolean; rounds: number; height: number } }> {
       await this.updateFullCapture({ phase: "seeking_top" });
-      const scroll = await this.scrollConversationToTop(tabId, conversationId, firstMessageId);
+      let scroll = await this.scrollConversationToTop(tabId, conversationId, firstMessageId);
+      while (!scroll.ok && scroll.reason === "capture_hidden") {
+        await this.waitForScanWindow(tabId, "seeking_top", interrupted);
+        const stopped = interrupted() ?? (this.fullCaptureStop ? "capture_stopped" : null);
+        if (stopped || scope !== this.config.account_scope) return { reason: stopped ?? "account_changed" };
+        scroll = await this.scrollConversationToTop(tabId, conversationId, firstMessageId);
+      }
       if (!scroll.ok && scroll.reason !== "top_unverified") return { reason: scroll.reason };
       const result = await this.sweepFullThread(tabId, conversationId, lastMessageId, scope, interrupted);
       return scroll.ok ? { reason: result, scroll: scroll.scroll } : { reason: result ?? scroll.reason };
+    }
+
+    private async waitForScanWindow(
+      tabId: number, resume: FullCapturePhase, interrupted: () => string | null,
+    ): Promise<void> {
+      await this.updateFullCapture({phase: "waiting_visible"});
+      const scripting = (this.chrome as unknown as { scripting: CaptureScriptingLike }).scripting;
+      do {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        const result = await scripting.executeScript?.({target: {tabId}, func: () => document.hidden});
+        if (!Array.isArray(result) || result[0]?.result !== true) break;
+      } while (!this.fullCaptureStop && !interrupted());
+      await this.updateFullCapture({phase: resume});
     }
 
     private async sweepFullThread(
@@ -1256,7 +1297,7 @@ namespace CCA {
       let stalled = 0;
       let loading = false;
       let reconnected = false;
-      let previousMessages: string[] = [];
+      let previousMessages: string[] | null = null;
       await this.updateFullCapture({ phase: "scrolling" });
       for (let window = 0; window < FULL_CAPTURE_MAX_WINDOWS; window++) {
         if (this.fullCaptureStop) return "capture_stopped";
@@ -1264,8 +1305,9 @@ namespace CCA {
         if (deferred) return deferred;
         if (scope !== this.config.account_scope) return "account_changed";
         const results = await scripting.executeScript({
-          target: { tabId }, args: [conversationId, window ? previousMessages : null],
+          target: { tabId }, args: [conversationId, previousMessages],
           func: async (id: string, captured: string[] | null) => {
+            if (document.hidden) return { reason: "capture_hidden" };
             const onThread = () => /^\/(?:g\/g-[a-z0-9-]+\/)?c\/([a-z0-9_-]+)\/?$/i.exec(location.pathname)?.[1]
               ?.toLowerCase() === id.toLowerCase();
             if (!onThread()) return { reason: "thread_changed" };
@@ -1325,6 +1367,7 @@ namespace CCA {
             const atBottom = host.scrollTop + host.clientHeight >= host.scrollHeight - 2;
             await wait(!captured || atBottom ? 1100 : 350);
             for (let retry = 0; retry < 5 && onThread() && pendingMedia(); retry++) await wait(500);
+            if (document.hidden) return { reason: "capture_hidden" };
             if (!onThread()) return { reason: "thread_changed" };
             const height = host.scrollHeight;
             const range = Math.max(0, height - host.clientHeight);
@@ -1337,6 +1380,13 @@ namespace CCA {
           },
         });
         const point = Array.isArray(results) ? results[0]?.result : null;
+        if (isRecord(point) && point.reason === "capture_hidden") {
+          await this.waitForScanWindow(tabId, "scrolling", interrupted);
+          previousMessages = null;
+          bottomHeight = null;
+          window--;
+          continue;
+        }
         if (!isRecord(point) || typeof point.top !== "number") {
           return isRecord(point) && typeof point.reason === "string" ? point.reason : "thread_not_ready";
         }
@@ -1436,16 +1486,7 @@ namespace CCA {
         await this.waitForTabComplete(tabs, tab.id);
         return tab.id;
       }
-      if (typeof tabs.create !== "function") return null;
-      let created: CaptureTabLike | null = null;
-      try {
-        created = await Promise.resolve(
-          tabs.create({ url: `${CHATGPT_CONVERSATION_PREFIX}${conversationId}`, active: false }),
-        );
-      } catch {
-        return null;
-      }
-      const tabId = created && typeof created.id === "number" ? created.id : null;
+      const tabId = await this.openScanWindow(tabs, conversationId);
       if (tabId === null) return null;
       await this.waitForTabComplete(tabs, tabId);
       return tabId;
@@ -1526,6 +1567,7 @@ namespace CCA {
               let stationarySince = startedAt;
               for (let round = 1;
                 Date.now() - startedAt < limits.maxMs && Date.now() - lastProgressAt < limits.noProgressMs; round += 1) {
+                if (document.hidden) return { reason: "capture_hidden" };
                 if (!onThread()) return { reason: "thread_changed" };
                 const transcript = findTranscript();
                 if (transcript) {
@@ -1536,6 +1578,7 @@ namespace CCA {
                   }
                 }
                 await new Promise((resolve) => setTimeout(resolve, limits.pollMs));
+                if (document.hidden) return { reason: "capture_hidden" };
                 if (!onThread()) return { reason: "thread_changed" };
                 const current = findTranscript();
                 if (!current) {

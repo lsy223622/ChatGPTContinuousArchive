@@ -60,6 +60,8 @@ Live capture records conversations you open and view in the browser. To also pul
 2. The extension queues discovered conversations and downloads full message trees and attachments into your local archive.
 3. You can switch between **Auto** and **Manual** modes or pause sync at any time. If ChatGPT returns `401`/`403` (session expired) or `429` (rate limit), sync pauses or backs off automatically.
 
+When a conversation needs inline images from the live page, the extension opens a dedicated scan window. Keep part of it visible so ChatGPT can load older messages. Minimizing or fully covering it pauses scrolling. The extension reuses the window for subsequent conversations and closes its tab at the end of the batch. Navigating that tab elsewhere releases it from automatic cleanup.
+
 ---
 
 ## Archive Verification & Recovery

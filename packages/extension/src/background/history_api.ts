@@ -139,6 +139,7 @@ namespace CCA {
     accountScope: string;
     setAccountScope?(scope: string): void | Promise<void>;
     capturePage?(item: HistoryApiItem, interrupted: () => string | null): Promise<string | null>;
+    finishPageBatch?(): Promise<void>;
     canCapturePage?(): boolean;
     historyBusy?(): boolean;
     enqueue(events: Envelope[]): Promise<{
@@ -846,6 +847,7 @@ namespace CCA {
       state.pendingFullScan = false;
       state.fullScanActive = false;
       await this.save();
+      await this.env.finishPageBatch?.();
       return { ok: true, status: await this.status() };
     }
 
@@ -996,9 +998,16 @@ namespace CCA {
 
     tick(conversationId?: string): Promise<Record<string, unknown>> {
       if (this.tickInFlight !== null) return this.tickInFlight;
-      const run = this.tickOnce(conversationId).finally(() => {
+      const run = this.tickOnce(conversationId).finally(async () => {
         this.currentTask = null;
         if (this.tickInFlight === run) this.tickInFlight = null;
+        const state = this.state;
+        if (state && (state.pausedReason || !state.historyOptIn || !Object.values(state.items).some(item =>
+          (item.status === "queued" && this.isDue(item.notBefore, this.now())) ||
+          (item.status === "done" && item.pageCapture?.status === "queued" &&
+            this.isDue(item.pageCapture.notBefore, this.now()))))) {
+          await this.env.finishPageBatch?.();
+        }
       });
       this.tickInFlight = run;
       return run;
@@ -1214,10 +1223,13 @@ namespace CCA {
         ? observation.visible_message_refs : [];
       const firstRef = refs[0];
       const lastRef = refs[refs.length - 1];
+      const unchangedPage = next.pageCapture?.status === "done" && next.capturedUpdateTime !== null &&
+        next.capturedUpdateTime === this.updateTime(detail.value) &&
+        lastRef === "chatgpt:" + next.lastVisibleMessageId && firstRef === "chatgpt:" + next.firstVisibleMessageId;
       next.firstVisibleMessageId = typeof firstRef === "string" ? firstRef.slice("chatgpt:".length) : undefined;
       next.lastVisibleMessageId = typeof lastRef === "string" ? lastRef.slice("chatgpt:".length) : undefined;
       if (conversationId === undefined && this.env.capturePage && this.needsPageCapture(events)) {
-        next.pageCapture = { status: "queued", attempts: 0, notBefore: null, reason: null };
+        if (!unchangedPage) next.pageCapture = { status: "queued", attempts: 0, notBefore: null, reason: null };
       } else if (conversationId === undefined) {
         next.pageCapture = undefined;
       }

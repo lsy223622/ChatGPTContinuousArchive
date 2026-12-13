@@ -792,17 +792,25 @@ test("service-worker: full thread reconnects to a tab left open across an extens
   assert.equal((await service.getFullCaptureStatus()).phase, "completed");
 });
 
-test("service-worker: a scheduled capture uses and closes only its own inactive tab", async () => {
-  const { service, fakes } = await setup();
+test("service-worker: scheduled captures pause while hidden and reuse their own window", async () => {
+  const { service, fakes, context } = await setup();
+  context.setTimeout = resolve => resolve();
+  fakes.chrome.storage.session = fakes.chrome.storage.local;
   service.config.capture_enabled = true;
   service.config.token = "SYNTHETIC";
   const url = `https://chatgpt.com/c/${CONVERSATION_ID}`;
   const tabActions = [];
   let windows = 0;
+  let hidden = true;
+  const tab = {id:9, windowId:21, active:true, url, status:"complete"};
+  fakes.chrome.windows = {create: async properties => {
+    tabActions.push(plain(properties));
+    return {tabs:[tab]};
+  }};
   fakes.chrome.tabs = {
     query: async () => [{ id: 1, url, active: true }],
-    create: async (properties) => { tabActions.push(plain(properties)); return { id: 9 }; },
-    get: async (id) => ({ id, active: false, url, status: "complete" }),
+    update: async (id, changes) => { tabActions.push(id); return Object.assign(tab,changes); },
+    get: async () => tab,
     remove: async (id) => { tabActions.push(id); },
     sendMessage: async (id) => {
       assert.equal(id, 9);
@@ -814,6 +822,12 @@ test("service-worker: a scheduled capture uses and closes only its own inactive 
   fakes.chrome.scripting = {
     executeScript: async ({ target, args }) => {
       assert.equal(target.tabId, 9);
+      if (!args) {
+        assert.equal((await service.getFullCaptureStatus()).phase, "waiting_visible");
+        hidden = false;
+        return [{result:false}];
+      }
+      if (hidden) return [{result:{reason:"capture_hidden"}}];
       if (args.length === 3) {
         assert.equal(args[2], "first");
         return [{ result: { atTop: true, scrolled: true, rounds: 1, height: 800 } }];
@@ -826,11 +840,19 @@ test("service-worker: a scheduled capture uses and closes only its own inactive 
     id: CONVERSATION_ID, firstVisibleMessageId: "first", lastVisibleMessageId: "last",
   }, () => null);
   assert.equal(reason, null);
-  assert.deepEqual(tabActions, [{ url, active: false }, 9]);
+  assert.deepEqual(tabActions, [{ url, type:"popup", focused:true, width:1040, height:880 }]);
   const progress = await service.getFullCaptureStatus();
   assert.equal(progress.phase, "completed");
   assert.equal(windows, 3, "the first stable bottom is provisional until the final message is seen");
   assert.equal(progress.savedImages, 1);
+  assert.equal(await service.captureScheduledPage({id:"another",firstVisibleMessageId:"first"}, () => null), null);
+  assert.equal(tab.url, "https://chatgpt.com/c/another");
+  await service.closeScanWindow();
+  assert.deepEqual(tabActions.slice(1), [9,9]);
+  await service.openScanWindow(fakes.chrome.tabs, "another");
+  tab.url = "https://chatgpt.com/c/user-navigation";
+  await service.closeScanWindow();
+  assert.equal(tabActions.length,4);
 });
 
 test("service-worker: full thread waits for the visible transcript to really reach the top", async () => {
@@ -1009,9 +1031,11 @@ test("service-worker: full thread capture opens the conversation tab when needed
     sendMessage: async () => ({ ok: true, messages: [], images: [], saved: [] }),
     query: async () => [],
     get: async () => ({ id: 42, status: "complete" }),
+  };
+  fakes.chrome.windows = {
     create: async (properties) => {
       createdTabs.push(properties);
-      return { id: 42 };
+      return {tabs:[{id:42,windowId:17}]};
     },
   };
   fakes.chrome.scripting = {
@@ -1029,7 +1053,7 @@ test("service-worker: full thread capture opens the conversation tab when needed
   assert.equal(response.ok, true);
   assert.equal(response.conversationId, CONVERSATION_ID);
   assert.deepEqual(plain(createdTabs), [
-    { url: `https://chatgpt.com/c/${CONVERSATION_ID}`, active: false },
+    { url: `https://chatgpt.com/c/${CONVERSATION_ID}`, type:"popup", focused:true, width:1040, height:880 },
   ]);
   assert.deepEqual(synced, [CONVERSATION_ID]);
 });

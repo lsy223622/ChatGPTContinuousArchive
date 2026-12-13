@@ -793,7 +793,7 @@ namespace CCA {
 
     private fullCaptureActive(): boolean {
       const phase = this.historyStatus?.fullCapture?.phase;
-      return phase === "opening" || phase === "syncing" || phase === "seeking_top" ||
+      return phase === "opening" || phase === "syncing" || phase === "seeking_top" || phase === "waiting_visible" ||
         phase === "scrolling" || phase === "saving" || phase === "attachments";
     }
 
@@ -810,6 +810,7 @@ namespace CCA {
       if (capture) {
         const phases: Record<string, string> = {
           opening: "Opening conversation", syncing: "Syncing conversation history",
+          waiting_visible: "Show the scan window to resume",
           seeking_top: "Finding the first message", scrolling: "Scrolling and saving images",
           saving: "Confirming local delivery", attachments: "Saving thread attachments", completed: "Thread capture complete",
           partial: "Thread captured with gaps", failed: "Thread capture could not finish",

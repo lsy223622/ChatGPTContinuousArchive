@@ -743,6 +743,11 @@ test("full and incremental scans share a durable page queue while only full refr
     }
     const stored = (await chrome.storage.local.get("cca.history.v1"))["cca.history.v1"];
     assert.equal(stored.items["new-chat"].pageCapture.status, "done");
+    const beforeReopen = calls.length;
+    clock.ms += 60_000;
+    await restarted.queueRealtimeSync("new-chat");
+    assert.equal(calls.length, beforeReopen + 1);
+    assert.equal((await restarted.status()).pages_queued, 0, "reopening an unchanged chat preserves its verified page");
   }
 });
 
