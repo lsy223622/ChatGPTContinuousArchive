@@ -1,122 +1,104 @@
-# Usage & Setup Guide
+# Installation and user guide
 
-[中文安装指南](installation.md)
+[简体中文](usage.zh-CN.md) · [Project home](../README.md)
 
-## Prerequisites
+## Requirements
 
-- **Windows 11 (x64)** for the desktop tray app (requires [Windows App Runtime 2.6.5+](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) and [Visual C++ x64 Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)), **or** **Python 3.11+** to run the archive service CLI directly.
-- **Node.js 22+** only when building the browser extension from source.
-- **Chrome or Edge** (Manifest V3).
+Use Windows 11 x64 and Chromium, Chrome or Edge 116 or newer. Browser policy must allow unpacked extensions. Release builds include the service and require neither Python nor Node.js.
 
----
+- [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) x64, version 2.6.5 or a compatible newer 2.x release
+- [Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)
 
-## Quick Start
+Download both ZIP files and `SHA256SUMS.txt` from the same [release](https://github.com/lsy223622/ChatGPTContinuousArchive/releases). The `-chromium.zip` file contains the extension. Install the browser separately. Compare the following PowerShell output with the checksum file.
 
-### 1. Start the Local Archive Service
-
-**Option A — Windows Desktop App (recommended)**  
-Extract the Windows x64 release ZIP and run `CCA-Archive.exe` (keep the adjacent `service/` folder in the same directory).
-- The service starts on `http://127.0.0.1:8765` by default.
-- Closing or minimizing the window keeps the service running in the system tray.
-
-**Option B — Python CLI**
 ```powershell
+Get-FileHash .\CCA-*.zip -Algorithm SHA256
+```
+
+## Setup and pairing
+
+1. Extract the desktop app and extension to separate permanent folders. Keep the entire `service` folder next to `CCA-Archive.exe`. Keep the extension folder in place after installation.
+2. Run `CCA-Archive.exe`. The default archive is `CCA Archive` in Documents. To change it, stop the service, select a writable local folder and start the service again. Switching folders does not move existing data.
+3. Select **Generate code**. Enter this one-time code only in your local extension. Generating a new code replaces the previous one.
+4. In `chrome://extensions` or `edge://extensions`, enable **Developer mode**. Choose **Load unpacked** and select the folder directly containing `manifest.json`.
+5. Open **Settings** in the extension. Confirm the archive URL is `http://127.0.0.1:8765`, enter the code and click **Pair local archive**.
+6. Enable **Live capture** and refresh a signed-in ChatGPT conversation. Once the pending queue drains, click **Open viewer** and check the account, title and last reply.
+
+Pair each browser profile separately. After switching accounts, check the account selected in the viewer. Closing the main window keeps the desktop service in the tray. Use the tray menu to quit.
+
+## Language
+
+The desktop app and tray follow the Windows display language. The viewer and extension default to the browser language. Chinese locales use Simplified Chinese, other locales use English. Switch languages in the viewer header or the extension settings. Each remembers its own choice. Conversation content stays in its original language.
+
+## History sync
+
+Select **Enable history sync** under **History sync**. Leave the browser and service running. You can pause and resume.
+
+| Action | When to use it |
+| --- | --- |
+| **Manual → Full scan** | Recheck all conversations and their updates, including after upgrades |
+| **Manual → Capture full thread** | Collect the current page, inline images and attachments |
+| **Sync** | Retry an individual failed conversation |
+
+Some images require a live ChatGPT page. The extension opens a dedicated scan window as needed and reuses it for the batch. Leave part of it visible and avoid manual scrolling or navigation. Minimizing or fully covering it can pause scrolling. Restore visibility to continue. The extension closes its managed scan tab after the batch.
+
+## Reading offline
+
+Search titles or messages in the [local viewer](http://127.0.0.1:8765/viewer). Select a result to jump to the message. Math, images, Mermaid and supported interactive components render locally. Form previews do not send messages to ChatGPT. Expand a Mermaid chart to read its source. Invalid diagrams and diagrams with custom configuration remain available as code.
+
+Messages, page captures and attachments have separate counts. Saved messages can still have missing files. The Markdown catalog is at `views/markdown/_catalog.md` under the archive root or the corresponding account subfolder.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| App will not start | Check x64 runtimes and the extracted `service` folder |
+| Service unavailable | Check for a running tray instance and port 8765 conflicts |
+| Empty viewer | Check pairing, account, archive folder and pending queue. Refresh the ChatGPT tab |
+| First, last or intermediate image message missing | Restore the scan window and retry once the page loads |
+| Sync paused | Sign in again if the session expired. Wait for the indicated time if rate limited |
+| File returns 403, 404 or 410 | Check access in the original conversation. Retry after access returns. Deleted or expired files may be unrecoverable |
+
+## Backup, migration and upgrades
+
+1. Pause sync, wait for delivery to finish and exit the app from the tray.
+2. Back up the entire archive directory, including accounts, events, indexes, files and state. Protect the backup. Markdown or SQLite alone cannot restore everything.
+3. Extract the new app to a fresh folder. Test with an archive copy first. Update the extension in its existing folder, reload it in the browser and refresh ChatGPT tabs.
+4. Check accounts, representative conversations and attachments. Pair again if necessary. To roll back, quit the app and restore both the previous app and its pre-upgrade backup.
+
+## Running from source
+
+Use Python 3.11+ for the service and Node.js 22+ for the extension. From the repository root, run the following commands in PowerShell. Load `packages/extension/dist/prod` in the browser. The CLI uses the same default port as the desktop app, so stop the desktop service first.
+
+```powershell
+npm ci
+npm run build
 $env:PYTHONPATH = "$PWD\services\archive\src"
 python -m cca init --root .\my-archive
 python -m cca serve --root .\my-archive
 ```
 
-### 2. Load the Browser Extension
+To replace a pairing code, use `python -m cca pair --root .\my-archive --rotate`. See the [service reference](../services/archive/README.md) for CLI and HTTP API details.
 
-Extract the matching Chromium extension ZIP. For a source build, run the following commands instead.
+## Verification and recovery
+
+Stop the service, back up the archive and set `PYTHONPATH` as above. Replace the example path with the target archive or account directory. Inspect the report and rebuilt index before running the last command, which applies the rebuild.
 
 ```powershell
-npm ci
-npm run build
+python -m cca verify --root .\my-archive
+python -m cca rebuild --root .\my-archive
+python -m cca rebuild --root .\my-archive --apply
 ```
 
-1. Open `chrome://extensions` (or `edge://extensions`).
-2. Enable **Developer mode**.
-3. Click **Load unpacked** and select the extracted directory containing `manifest.json`, or `packages/extension/dist/prod` for a source build.
+## Testing and release builds
 
-### 3. Pair the Extension with Your Local Archive
-
-1. In the Windows desktop app, click **生成配对码** (Generate pairing code) — or run `python -m cca pair --root .\my-archive --rotate` in the CLI.
-2. Open the extension popup, click **Settings**, enter:
-   - **Archive URL**: `http://127.0.0.1:8765` (or your configured port)
-   - **Pairing code**: the one-time code from step 1
-3. Click **Pair local archive**.
-4. Return to the main popup view and toggle **Live capture** on.
-
-### 4. Browse Your Archive
-
-- Click **打开查看器** (Open Viewer) in the desktop app, or visit `http://127.0.0.1:8765/viewer` in your browser.
-- Switch accounts in the sidebar, search by title or message content, and inspect Markdown, math formulas, code blocks, and archived attachments.
-- Plain Markdown files and the conversation catalog are also written to `<archive-root>/views/markdown/_catalog.md`.
-
----
-
-## Optional: History Sync
-
-Live capture records conversations you open and view in the browser. To also pull older conversations from your signed-in ChatGPT session:
-
-1. Open the extension popup and click **Enable history sync** under **History sync** (disabled by default).
-2. The extension queues discovered conversations and downloads full message trees and attachments into your local archive.
-3. You can switch between **Auto** and **Manual** modes or pause sync at any time. If ChatGPT returns `401`/`403` (session expired) or `429` (rate limit), sync pauses or backs off automatically.
-
-When a conversation needs inline images from the live page, the extension opens a dedicated scan window. Keep part of it visible so ChatGPT can load older messages. Minimizing or fully covering it pauses scrolling. The extension reuses the window for subsequent conversations and closes its tab at the end of the batch. Navigating that tab elsewhere releases it from automatic cleanup.
-
----
-
-## Archive Verification & Recovery
-
-Verify integrity of an archive directory offline:
+Run the core, desktop and browser tests in order. Desktop tests need Pillow. Browser tests use Playwright Chromium. Building the Windows app also requires Visual Studio C++ x64 tools, Windows SDK, WinUI projections and PyInstaller.
 
 ```powershell
-$env:PYTHONPATH = "$PWD\services\archive\src"
-python -m cca verify --root <archive-root>
-```
-
-Rebuild the SQLite index from immutable raw event files (stop the service first):
-
-```powershell
-python -m cca rebuild --root <archive-root>
-# Inspect the report and rebuilt database, then apply if needed:
-python -m cca rebuild --root <archive-root> --apply
-```
-
-See [services/archive/README.md](../services/archive/README.md) for the full CLI and HTTP API reference.
-
----
-
-## Troubleshooting
-
-- **Messages are not appearing in the viewer**:
-  - Open the extension popup and check that it is **Paired**, **Live capture** is on, and the pending queue is draining (`0 Events to save`).
-  - Confirm the correct account is selected in the viewer sidebar.
-- **Port 8765 is already in use**:
-  - Exit any previous instance from the Windows system tray before starting a new one, or specify a custom port with the CLI `--port` option.
-- **Upgrading the desktop app**:
-  - Quit the running instance via the tray icon menu before launching the updated build.
-
----
-
-## Building & Testing from Source
-
-```powershell
-# Run core offline unit & integration tests
 npm test
-
-# Run desktop host & icon tests (requires Python Pillow)
 npm run test:gui
-
-# Run synthetic browser end-to-end tests (requires Playwright Chromium)
 npm run test:e2e
-
-# Build the Windows desktop app (requires VS C++ x64 tools, Windows SDK, PyInstaller)
 ./scripts/build-gui.ps1
 ```
 
-## Release builds
-
-Pushing a stable version tag such as `v1.2.3` runs the Release workflow. It tests and publishes the Windows x64 desktop bundle, the production Chromium extension and SHA-256 checksums to GitHub Releases. The extension version comes from the tag. Unzip the extension before choosing **Load unpacked**.
+Pushing a stable version tag such as `v1.2.3` triggers the [release workflow](../.github/workflows/release.yml). It runs tests and publishes the Windows x64 package, the Chromium extension and SHA-256 checksums. The tag sets the extension version.
