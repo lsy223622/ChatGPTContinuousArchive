@@ -969,6 +969,39 @@ test("service-worker: older pages still count as progress when scroll anchoring 
   assert.equal(host.scrollTop, 0);
 });
 
+test("service-worker: a long captured reply advances only as far as the next lazy image", async () => {
+  const { service, context, fakes } = await setup();
+  const offsets = [];
+  const host = {
+    scrollTop: 0, clientHeight: 800, scrollHeight: 6000,
+    getBoundingClientRect: () => ({top: 0}),
+    scrollTo({top}) { offsets.push(top); this.scrollTop = Math.min(top, 5200); },
+  };
+  const turn = {
+    dataset: {turnKey: "user"}, closest: () => host,
+    getBoundingClientRect: () => ({top: -host.scrollTop, height: 6000, bottom: 6000 - host.scrollTop}),
+    querySelectorAll: () => [{dataset: {dilMessageId: "reply"}}],
+  };
+  const image = {
+    getBoundingClientRect: () => ({width: 100, height: 100, top: 2600 - host.scrollTop, bottom: 2700 - host.scrollTop}),
+    querySelector: () => ({complete: true, naturalWidth: 100}),
+  };
+  context.HTMLImageElement = class {};
+  context.document = {querySelectorAll: () => [{
+    clientHeight: 800, closest: () => null, querySelector: () => turn,
+    querySelectorAll: selector => selector === "[data-turn-key]" ? [turn] : [image],
+  }]};
+  context.location = {pathname: `/c/${CONVERSATION_ID}`};
+  context.setTimeout = resolve => resolve();
+  fakes.chrome.scripting = {executeScript: async ({func,args}) => [{result: await func(...args)}]};
+  fakes.chrome.tabs = {sendMessage: async () => ({
+    ok: true, messages: offsets.length ? ["chatgpt:user","chatgpt:reply"] : ["chatgpt:user"],
+  })};
+  const reason = await service.sweepFullThread(1, CONVERSATION_ID, "reply", service.config.account_scope, () => null);
+  assert.equal(reason, null);
+  assert.deepEqual(offsets.slice(0,3), [600, 2400, 5800]);
+});
+
 test("service-worker: full thread capture opens the conversation tab when needed", async () => {
   const { service, fakes } = await setup();
   const createdTabs = [];

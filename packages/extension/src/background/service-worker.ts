@@ -98,7 +98,7 @@ namespace CCA {
   const FULL_CAPTURE_TAB_TIMEOUT_MS = 20_000;
   const FULL_CAPTURE_TAB_POLL_MS = 500;
   const FULL_CAPTURE_TOP_LIMITS = { pollMs: 350, nudgeAfterMs: 1750, noProgressMs: 30_000, maxMs: 180_000 };
-  const FULL_CAPTURE_MAX_WINDOWS = 800;
+  const FULL_CAPTURE_MAX_WINDOWS = 2400;
   const FULL_CAPTURE_BOTTOM_WAIT_WINDOWS = 20;
   const FULL_CAPTURE_SESSION_KEY = "cca.full_capture";
 
@@ -1256,6 +1256,7 @@ namespace CCA {
       let stalled = 0;
       let loading = false;
       let reconnected = false;
+      let previousMessages: string[] = [];
       await this.updateFullCapture({ phase: "scrolling" });
       for (let window = 0; window < FULL_CAPTURE_MAX_WINDOWS; window++) {
         if (this.fullCaptureStop) return "capture_stopped";
@@ -1263,8 +1264,8 @@ namespace CCA {
         if (deferred) return deferred;
         if (scope !== this.config.account_scope) return "account_changed";
         const results = await scripting.executeScript({
-          target: { tabId }, args: [conversationId, window > 0],
-          func: async (id: string, advance: boolean) => {
+          target: { tabId }, args: [conversationId, window ? previousMessages : null],
+          func: async (id: string, captured: string[] | null) => {
             const onThread = () => /^\/(?:g\/g-[a-z0-9-]+\/)?c\/([a-z0-9_-]+)\/?$/i.exec(location.pathname)?.[1]
               ?.toLowerCase() === id.toLowerCase();
             if (!onThread()) return { reason: "thread_changed" };
@@ -1286,13 +1287,34 @@ namespace CCA {
               }
             }
             if (!host?.clientHeight || !main) return { reason: "thread_not_ready" };
-            if (advance) host.scrollTo({ top: host.scrollTop + host.clientHeight * 0.75, behavior: "instant" });
+            const mediaSelector = '[data-turn-key] img, [data-message-author-role] img, [data-d-component="image"], [data-testid="generated-image-preview"]';
+            if (captured) {
+              const viewport = host.clientHeight;
+              const top = host.getBoundingClientRect().top;
+              let distance = viewport * 0.75;
+              // Only cross contiguous, already captured turns. Stop before lazy media.
+              for (const row of main.querySelectorAll<HTMLElement>("[data-turn-key]")) {
+                const rect = row.getBoundingClientRect();
+                if (!rect.height || rect.bottom <= top) continue;
+                if (rect.top > top + distance + viewport * 0.25 ||
+                    !captured.includes("chatgpt:" + row.dataset.turnKey)) break;
+                const replies = row.querySelectorAll<HTMLElement>("[data-dil-message-id], [data-chatgpt-selection-message-id]");
+                if (!replies.length || !Array.from(replies).every(reply =>
+                  captured.includes("chatgpt:" + (reply.dataset.chatgptSelectionMessageId || reply.dataset.dilMessageId)))) break;
+                distance = Math.max(distance, rect.bottom - top - viewport * 0.25);
+              }
+              for (const media of main.querySelectorAll<HTMLElement>(mediaSelector)) {
+                const rect = media.getBoundingClientRect();
+                if (rect.width >= 32 && rect.height >= 32 && rect.top >= top + viewport) {
+                  distance = Math.min(distance, rect.top - top - viewport * 0.25);
+                }
+              }
+              host.scrollTo({ top: host.scrollTop + distance, behavior: "instant" });
+            }
             const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
             const pendingMedia = () => {
               const bounds = host.getBoundingClientRect();
-              return Array.from(main.querySelectorAll<HTMLElement>(
-                '[data-turn-key] img, [data-message-author-role] img, [data-d-component="image"], [data-testid="generated-image-preview"]',
-              )).some((media) => {
+              return Array.from(main.querySelectorAll<HTMLElement>(mediaSelector)).some((media) => {
                 const rect = media.getBoundingClientRect();
                 if (rect.width < 32 || rect.height < 32 || rect.bottom <= bounds.top ||
                     rect.top >= bounds.top + host.clientHeight) return false;
@@ -1300,7 +1322,8 @@ namespace CCA {
                 return !image || !image.complete || !image.naturalWidth;
               });
             };
-            await wait(1100);
+            const atBottom = host.scrollTop + host.clientHeight >= host.scrollHeight - 2;
+            await wait(!captured || atBottom ? 1100 : 350);
             for (let retry = 0; retry < 5 && onThread() && pendingMedia(); retry++) await wait(500);
             if (!onThread()) return { reason: "thread_changed" };
             const height = host.scrollHeight;
@@ -1341,6 +1364,7 @@ namespace CCA {
         }
         const afterScan = interrupted();
         if (afterScan) return afterScan;
+        previousMessages = Array.isArray(response.messages) ? response.messages.filter((key): key is string => typeof key === "string") : [];
         for (const [list, keys] of [[response.messages, messages], [response.images, images], [response.saved, saved]] as const) {
           if (Array.isArray(list)) for (const key of list) if (typeof key === "string") keys.add(key);
         }
