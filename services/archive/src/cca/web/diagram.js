@@ -17,9 +17,12 @@ window.addEventListener("message", async function (event) {
     var result = await mermaid.render("chart", source);
     document.body.innerHTML = result.svg;
     var svg = document.querySelector("svg");
-    new ResizeObserver(function () {
+    function reportHeight() {
       port.postMessage(Math.ceil(svg.getBoundingClientRect().height));
-    }).observe(svg);
+    }
+    // Chromium can defer resize notifications for frames below the viewport.
+    reportHeight();
+    new ResizeObserver(reportHeight).observe(svg);
   } catch {
     port.postMessage(-1);
   }
