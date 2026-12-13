@@ -408,6 +408,41 @@
     return ordinaryFence(tokens, index, options, env, renderer);
   };
 
+  var diagrams = new IntersectionObserver(function (entries, observer) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      var pre = entry.target;
+      observer.unobserve(pre);
+      var frame = el("iframe");
+      frame.title = "Mermaid";
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.setAttribute("inert", "");
+      frame.style.cssText = "width:100%;border:0;display:block;height:0";
+      frame.onload = function () {
+        var channel = new MessageChannel();
+        channel.port1.onmessage = function (event) {
+          var height = event.data;
+          if (!Number.isFinite(height) || height < 0 || height > 50000) {
+            channel.port1.close();
+            frame.remove();
+            return;
+          }
+          frame.style.height = height + "px";
+          if (height && !pre.closest("details")) {
+            var details = el("details");
+            var summary = el("summary");
+            summary.textContent = "Mermaid 源码";
+            pre.replaceWith(details);
+            details.append(summary, pre);
+          }
+        };
+        frame.contentWindow.postMessage(pre.textContent, "*", [channel.port2]);
+      };
+      frame.src = "/viewer/diagram.html";
+      pre.before(frame);
+    });
+  }, { rootMargin: "400px" });
+
   function renderMarkdown(container, text) {
     var env = { ccaMarkupBlocks: [] };
     var template = document.createElement("template");
@@ -792,7 +827,24 @@
 
   function renderLiveControl(container, block, images) {
     var options = block.options;
-    if (block.component === "segmented-control") {
+    if (block.component === "radio-group") {
+      options.selected = options.value;
+      options.change = block.activate;
+      renderLayoutControl(container, block);
+    } else if (block.component === "input" || block.component === "slider") {
+      var slider = block.component === "slider";
+      var field = el("input", slider ? "gen-local-slider" : "gen-local-input");
+      field.type = slider ? "range" : "text";
+      if (slider) {
+        field.min = String(options.min ?? 0);
+        field.max = String(options.max ?? 100);
+        field.step = String(options.step ?? 1);
+      }
+      field.value = String(options.value ?? "");
+      field.setAttribute("aria-label", options.placeholder || (slider ? "评分" : "名称"));
+      field.onchange = function () { block.activate(slider ? field.valueAsNumber : field.value); };
+      container.appendChild(field);
+    } else if (block.component === "segmented-control") {
       var group = el("div", "gen-segments");
       options.options.forEach(function (entry) {
         var choice = el("button", "", entry.label);
@@ -1315,6 +1367,7 @@
         var code = el("code");
         code.textContent = String(block.text || "");
         pre.appendChild(code);
+        if (String(block.language).toLowerCase() === "mermaid") code.className = "language-mermaid";
         container.appendChild(pre);
       } else if (kind === "quote") {
         var quote = el("blockquote");
@@ -1627,6 +1680,7 @@
   }
 
   function renderConversation(payload) {
+    diagrams.disconnect();
     CSS.highlights?.delete("archive-search-hit");
     closeHeaderPopovers();
     byId("app").classList.add("has-conversation");
@@ -1699,6 +1753,9 @@
         group.appendChild(article);
       });
       list.appendChild(fragment);
+      list.querySelectorAll("pre > code.language-mermaid").forEach(function (code) {
+        diagrams.observe(code.parentElement);
+      });
     }
 
     var unlinked = byId("unlinked-assets");

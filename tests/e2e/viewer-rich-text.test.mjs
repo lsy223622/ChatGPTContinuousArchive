@@ -213,6 +213,29 @@ test("Viewer preserves Markdown structure and renders math without network resou
     assetEvent({ conversationKey: "viewer-fixture", messageKey: "assistant-image-row", assetKey: "assistant-image-row:asset:report", displayName: "notes.txt", mimeHint: "text/plain", byteSizeHint: 11 }),
     messageEvent({
       conversationKey: "viewer-fixture",
+      messageKey: "assistant-rank",
+      text: [
+        '{@body const rows=[{name:"Sky",r:[3,2]},{name:"Sea",r:[2,2]}]}',
+        '{@body const [scores,setScores]=DIL.useState(rows.map(x=>x.r))}',
+        '{@body const ranked=scores.map((s,i)=>({total:s.reduce((a,b)=>a+b,0),name:rows[i].name})).sort((a,b)=>b.total-a.total)}',
+        '<box>{#each rows as row,i}<slider min={0} max={3} step={1} value={scores[i][0]} onChange={v=>setScores(old=>old.map((arr,k)=>k===i?arr.map((x,m)=>m===0?v:x):arr))}/>{/each}',
+        '{#each ranked as r,i}<text>{i+1}. {r.name} {r.total}</text>{/each}</box>',
+        '{@body const [mode,setMode]=DIL.useState("one")}',
+        '{@body const modes=[{id:"one",a:"First view"},{id:"two",a:"Second view"}]}',
+        '{@body const selected=modes.find(m=>m.id===mode)}',
+        '<box><radio-group value={mode} onChange={setMode}>{#each modes as m}<radio value={m.id}>{m.id}</radio>{/each}</radio-group>',
+        '{#each [{key:"a"}] as x}<text>{selected[x.key]}</text>{/each}</box>',
+      ].join("\n"),
+      extraPayload: { content_kind:"markdown", completeness:"provider_history_api" },
+    }),
+    messageEvent({
+      conversationKey: "viewer-fixture",
+      messageKey: "assistant-chart",
+      text: "~~~mermaid\nflowchart LR\n A --> B\n~~~\n\n~~~mermaid\ninvalid diagram\n~~~",
+      extraPayload: { content_kind:"markdown", completeness:"provider_history_api" },
+    }),
+    messageEvent({
+      conversationKey: "viewer-fixture",
       messageKey: "assistant-dom",
       text: "Use npm test now",
       extraPayload: { structure: [
@@ -490,6 +513,15 @@ test("Viewer preserves Markdown structure and renders math without network resou
   assert.deepEqual(await examples.locator(".asset-image-previews img").evaluateAll(imgs => imgs.map(img => img.alt)), ["Standalone image"]);
   assert.deepEqual((await examples.locator(".asset .asset-name").allTextContents()).sort(), ["Unrelated reference", "notes.txt"]);
   assert.ok(await user.evaluate(article => article.querySelector(".user-image-thumbnails").getBoundingClientRect().bottom <= article.querySelector(".content").getBoundingClientRect().top));
+  const rank = page.locator("article.message").filter({hasText:"1. Sky 5"});
+  await rank.locator("input[type=range]").first().press("Home", {timeout:3000});
+  await page.getByText("1. Sea 4", {exact:true}).waitFor({timeout:3000});
+  await page.getByRole("radio", {name:"two",exact:true}).check({timeout:3000});
+  await page.getByText("Second view", {exact:true}).waitFor({timeout:3000});
+  const diagramSource = page.getByText("invalid diagram", { exact: true });
+  await diagramSource.scrollIntoViewIfNeeded({timeout: 3000});
+  await page.getByText("Mermaid 源码", { exact: true }).first().waitFor({ timeout: 4000 });
+  assert.ok(await diagramSource.isVisible());
   await user.locator(".user-image-thumbnails button").click();
   assert.equal(await page.locator("#image-viewer").evaluate(d => d.open), true);
   await page.keyboard.press("Escape");

@@ -1277,7 +1277,7 @@ def _layout_control_options(
 
 
 _LIVE_TAG_RE = re.compile(
-    _LAYOUT_TAG_RE.pattern + r"|\{([#/:])(each|if|else)\b([^{}]*)\}", re.IGNORECASE,
+    _LAYOUT_TAG_RE.pattern + r"|\{([#/:])(each|if|else)\b((?:[^{}]|\{[^{}]*\})*)\}", re.IGNORECASE,
 )
 _LIVE_PROPS = _LAYOUT_PROPS | {"onClick", "onChange", "checked", "disabled", "options", "lineThrough"}
 
@@ -1512,9 +1512,14 @@ def _live_layout(source: str) -> tuple[dict[str, Any], int] | None:
                     return None
         except (ValueError, RecursionError):
             return None
-    elif (not initial and not re.fullmatch(r'\d+|"\d+"', states[0]["initial"])
-          or not re.search(r"<(?:segmented-control|pressable|checkbox)\b", region)):
-        return None
+    else:
+        dynamic_choice = computed and "<radio-group" in region and ".find(" in source[:start]
+        ranked_scores = initial and "<slider" in region and ".sort(" in source[:start]
+        controls = (initial or re.fullmatch(r'\d+|"\d+"', states[0]["initial"])) and re.search(
+            r"<(?:segmented-control|pressable|checkbox)\b", region
+        )
+        if not (controls or dynamic_choice or ranked_scores):
+            return None
     tree = _layout_tree(region, None, live=True)
     if tree is None:
         return None

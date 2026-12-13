@@ -42,13 +42,23 @@
         expect(")");
         return value;
       }
+      if (take("{")) {
+        const fields = [];
+        do {
+          const key = name();
+          expect(":");
+          fields.push([key, expression()]);
+        } while (take(","));
+        expect("}");
+        return env => Object.fromEntries(fields.map(([key,read]) => [key,scalar(read(env))]));
+      }
       if (take("[")) {
         if (take("]")) return () => [];
         if (tokens[pos] !== "...") {
           const entries = [];
           do { entries.push(expression()); } while (take(","));
           expect("]");
-          return env => entries.map(entry => scalar(entry(env)));
+          return env => entries.map(entry => dataValue(entry(env)));
         }
         expect("...");
         const base = expression();
@@ -156,6 +166,10 @@
   }
 
   const budget = Symbol();
+  function dataValue(value) {
+    if (value && typeof value === "object") return value;
+    return scalar(value);
+  }
   function scalar(value) {
     requireValue(typeof value === "boolean" || Number.isFinite(value) ||
       typeof value === "string" && value.length <= 16384);
@@ -188,7 +202,8 @@
     if (key === "includes") return value.includes(scalar(first));
     if (key === "join") return scalar(value.map(scalar).join(scalar(first)));
     requireValue(typeof first === "function");
-    if (key === "map") return value.map((x,i) => scalar(first(x,i)));
+    if (key === "map") return value.map((x,i) => dataValue(first(x,i)));
+    if (key === "sort") return value.slice().sort((a,b) => scalar(first(a,b)));
     if (key === "find") return value.find(first);
     if (key === "filter") return value.filter(first);
     if (key === "reduce") return value.reduce((n,x) => scalar(first(n,x)),scalar(second));
@@ -227,7 +242,7 @@
           }
           const name = setters.get(target);
           if (typeof next === "function") next = next(state.get(name));
-          state.set(name,Array.isArray(next) ? next.map(scalar) : scalar(next));
+          state.set(name,Array.isArray(next) ? next.map(dataValue) : scalar(next));
         }
         refresh(state);
       };

@@ -12,6 +12,7 @@ the same contract on top of ``http.server.ThreadingHTTPServer``:
 from __future__ import annotations
 
 import json
+import secrets
 import re
 import shutil
 import socket
@@ -66,6 +67,7 @@ _READ_CHUNK = 64 * 1024
 _SOCKET_TIMEOUT_SECONDS = 30
 #: Read-only local web viewer (served on the same loopback port, no bearer auth).
 VIEWER_STATIC_FILES = {
+    "/viewer/diagram.html": ("diagram.html", "text/html; charset=utf-8"),
     "/viewer": ("viewer.html", "text/html; charset=utf-8"),
     "/viewer/": ("viewer.html", "text/html; charset=utf-8"),
     "/viewer/app.css": ("app.css", "text/css; charset=utf-8"),
@@ -364,6 +366,11 @@ class _CcaRequestHandler(BaseHTTPRequestHandler):
             name, content_type = static
             try:
                 body = (viewer.web_dir / name).read_bytes()
+                if name == "diagram.html":
+                    nonce = secrets.token_hex(16)
+                    for script in ("vendor/mermaid.min.js", "diagram.js"):
+                        source = (viewer.web_dir / script).read_bytes()
+                        body += f'<script nonce="{nonce}">'.encode() + source + b"\n</script>"
             except OSError:
                 raise errors.ArchiveError(errors.NOT_FOUND, http_status=404)
             return 200, body, {
@@ -371,6 +378,9 @@ class _CcaRequestHandler(BaseHTTPRequestHandler):
                 "Cache-Control": "no-cache",
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": (
+                    f"sandbox allow-scripts; default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; "
+                    "frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+                    if name == "diagram.html" else
                     "default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; "
                     "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
                 ),
