@@ -34,7 +34,7 @@ try {
 
     $compilerArgs = @(
         '/nologo', '/std:c++20', '/utf-8', '/EHsc', '/O2', '/MD', '/DUNICODE', '/D_UNICODE',
-        "/I$ProjectionDir", 'main.cpp', "$BuildDir\app.res", "/Fo$BuildDir\main.obj", "/Fe$OutputDir\CCA-Archive.exe",
+        '/DWINRT_NO_SOURCE_LOCATION', "/I$ProjectionDir", 'main.cpp', "$BuildDir\app.res", "/Fo$BuildDir\main.obj", "/Fe$OutputDir\CCA-Archive.exe",
         '/link', '/SUBSYSTEM:WINDOWS', '/MANIFEST:EMBED', "/MANIFESTINPUT:$PSScriptRoot\window.manifest",
         'windowsapp.lib', 'onecore.lib', 'comctl32.lib', 'shell32.lib', 'user32.lib', 'ole32.lib'
     )

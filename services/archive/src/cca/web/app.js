@@ -428,8 +428,8 @@
             return;
           }
           frame.style.height = height + "px";
-          if (height && !pre.closest("details")) {
-            var details = el("details");
+          if (height && !pre.parentElement.classList.contains("mermaid-source")) {
+            var details = el("details", "mermaid-source");
             var summary = el("summary");
             summary.textContent = "Mermaid 源码";
             pre.replaceWith(details);
