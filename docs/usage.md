@@ -1,9 +1,11 @@
 # Usage & Setup Guide
 
+[中文安装指南](installation.md)
+
 ## Prerequisites
 
 - **Windows 11 (x64)** for the desktop tray app (requires [Windows App Runtime 2.6.5+](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) and [Visual C++ x64 Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)), **or** **Python 3.11+** to run the archive service CLI directly.
-- **Node.js 22+** to build the browser extension.
+- **Node.js 22+** only when building the browser extension from source.
 - **Chrome or Edge** (Manifest V3).
 
 ---
@@ -13,7 +15,7 @@
 ### 1. Start the Local Archive Service
 
 **Option A — Windows Desktop App (recommended)**  
-Run `dist/winui/CCA-Archive/CCA-Archive.exe` (keep the adjacent `service/` folder in the same directory).
+Extract the Windows x64 release ZIP and run `CCA-Archive.exe` (keep the adjacent `service/` folder in the same directory).
 - The service starts on `http://127.0.0.1:8765` by default.
 - Closing or minimizing the window keeps the service running in the system tray.
 
@@ -24,7 +26,9 @@ python -m cca init --root .\my-archive
 python -m cca serve --root .\my-archive
 ```
 
-### 2. Build & Load the Browser Extension
+### 2. Load the Browser Extension
+
+Extract the matching Chromium extension ZIP. For a source build, run the following commands instead.
 
 ```powershell
 npm ci
@@ -33,7 +37,7 @@ npm run build
 
 1. Open `chrome://extensions` (or `edge://extensions`).
 2. Enable **Developer mode**.
-3. Click **Load unpacked** and select `packages/extension/dist/prod`.
+3. Click **Load unpacked** and select the extracted directory containing `manifest.json`, or `packages/extension/dist/prod` for a source build.
 
 ### 3. Pair the Extension with Your Local Archive
 
@@ -91,7 +95,7 @@ See [services/archive/README.md](../services/archive/README.md) for the full CLI
   - Open the extension popup and check that it is **Paired**, **Live capture** is on, and the pending queue is draining (`0 Events to save`).
   - Confirm the correct account is selected in the viewer sidebar.
 - **Port 8765 is already in use**:
-  - Exit any previous instance from the Windows system tray before starting a new one, or specify a custom port in Settings / `--port`.
+  - Exit any previous instance from the Windows system tray before starting a new one, or specify a custom port with the CLI `--port` option.
 - **Upgrading the desktop app**:
   - Quit the running instance via the tray icon menu before launching the updated build.
 
