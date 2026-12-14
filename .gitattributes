@@ -4,5 +4,6 @@
 /third_party/*-LICENSE -text
 /LICENSE -text
 /.gitattributes -text
+/tests/fixtures/attachments/** -text
 /tests/fixtures/showcase.json -text
 /services/archive/src/cca/web/vendor/mermaid.min.js -text -diff
