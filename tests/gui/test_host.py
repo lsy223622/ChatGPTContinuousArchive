@@ -18,7 +18,7 @@ from support import EventFactory, HttpClient
 class DesktopHostTests(unittest.TestCase):
     def test_start_pair_stop_restart_and_settings(self):
         with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
+            base = Path(directory).resolve()
             original = base / "初始归档"
             archive = base / "合成归档"
             with socket.socket() as sock:
