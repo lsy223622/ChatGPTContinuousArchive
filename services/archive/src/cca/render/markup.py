@@ -1349,6 +1349,15 @@ def _layout_tree(
             form_prompts.pop(len(stack), None)
             stack.pop()
             continue
+        if name in {"asyncimage", "asyncimagegroup"} and "fallback=" in tag and tag.endswith("/>"):
+            attrs = _attrs(tag)
+            fallback = attrs.get("fallback~expr", "")
+            empty_query = re.fullmatch(r'\[\s*(?:"\s*"\s*,\s*)*(?:"\s*"\s*)?\]', attrs.get("query~expr", ""))
+            if empty_query and fallback.startswith("<"):
+                # Parse the supplied empty-query layout with the same tag allowlist and depth limit.
+                region = fallback + region[cursor:]
+                cursor = 0
+                continue
         options = _layout_options(tag)
         if name == "asyncimage" and re.fullmatch(r"\d{1,3}/\d{1,3}", options.get("aspectRatio", "")):
             options["aspectRatio"] = options["aspectRatio"].replace("/", ":")

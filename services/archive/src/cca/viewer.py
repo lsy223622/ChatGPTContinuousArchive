@@ -27,13 +27,12 @@ import json
 import mimetypes
 import re
 import sqlite3
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from .render.markup import visible_text
 from .render.presentation import MessagePresentation
-from .render.images import ImagePresentation, _structure_blocks
+from .render.images import ImagePresentation
 
 LEGACY_ACCOUNT = "local"
 """Account id used for the control/legacy root archive."""
@@ -94,24 +93,6 @@ _INLINE_TYPES = {
 
 
 
-def _inline_aliases(blocks: list[dict[str, Any]]) -> dict[str, str]:
-    aliases = {}
-    for block in blocks:
-        if not isinstance(block, dict):
-            continue
-        key, legacy = block.get("asset_key"), block.get("legacy_asset_key")
-        if block.get("kind") == "image" and isinstance(key, str) and isinstance(legacy, str):
-            scope, separator, _digest = key.partition(":inline:")
-            if separator and legacy.startswith(scope + ":asset:"):
-                aliases[legacy] = key
-        children = block.get("children")
-        if isinstance(children, list):
-            aliases.update(_inline_aliases(children))
-    return aliases
-
-
-
-
 def _user_asset_rows(rows: list[sqlite3.Row]) -> list[sqlite3.Row]:
     def position(row: sqlite3.Row) -> int:
         suffix = str(row["asset_key"]).rpartition(":multimodal:")[2]
@@ -128,52 +109,6 @@ def _user_asset_rows(rows: list[sqlite3.Row]) -> list[sqlite3.Row]:
             seen.add(digest)
         result.append(row)
     return result
-
-
-def _visible_assets(
-    assets: list[dict[str, Any]], aliases: dict[str, str], structure: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    verified = {asset["key"]: asset for asset in assets if asset["url"]}
-    if not verified:
-        return assets
-    names = Counter(asset["name"] for asset in verified.values())
-    # Lazy placeholders and repeated images can shift numeric DOM keys.
-    # Only reconcile a unique title within this message and an explicit inline alias.
-    legacy_names = Counter(a["name"] for a in assets if a["status"] == "referenced_only")
-    named = {
-        (key.partition(":inline:")[0], asset["name"]): key
-        for key, asset in verified.items()
-        if key in aliases.values() and ":inline:" in key and asset["mime"].lower().startswith("image/")
-        and asset["name"] and asset["name"] != "内嵌图片" and names[asset["name"]] == 1
-    }
-    for asset in assets:
-        scope, _, index = asset["key"].partition(":asset:")
-        name = asset["name"]
-        if index.isdecimal() and legacy_names[name] == 1 and (scope, name) in named:
-            aliases[asset["key"]] = named[scope, name]
-
-    # Older DOM captures assigned numeric keys before recording explicit aliases.
-    # Require the image's position and unique archived title to agree.
-    images = (block for block in _structure_blocks(structure) if block.get("kind") == "image")
-    for position, block in enumerate(images):
-        key = block.get("asset_key")
-        if not isinstance(key, str) or key not in verified or block.get("legacy_asset_key"):
-            continue
-        scope, separator, _digest = key.partition(":inline:")
-        asset = verified[key]
-        name = asset["name"]
-        if separator and asset["mime"].lower().startswith("image/") and names[name] == 1 and block.get("alt") == name:
-            aliases.setdefault(f"{scope}:asset:{position}", key)
-
-    return [
-        asset for asset in assets
-        if not (
-            asset["status"] == "referenced_only"
-            and (not asset["mime"] or asset["mime"].lower().startswith("image/"))
-            and (replacement := verified.get(aliases.get(asset["key"])))
-            and replacement["name"] == asset["name"]
-        )
-    ]
 
 
 class ViewerError(Exception):
@@ -515,24 +450,9 @@ class Viewer:
             )
             rows_for_view = _user_asset_rows(node_assets) if node["role"] == "user" else node_assets
             asset_views = [self._asset_view(asset, account_id, root) for asset in rows_for_view]
-            aliases = _inline_aliases(structure)
-            if not aliases and any(asset["url"] for asset in asset_views) and any(
-                asset["status"] == "referenced_only" for asset in asset_views
-            ):
-                for other in reversed(versions):
-                    if other is version or other["stream_state"] != "settled":
-                        continue
-                    blocks = self._version_payload(other, root, payload_cache).get("structure")
-                    if isinstance(blocks, list):
-                        evidence = _inline_aliases(blocks)
-                        if evidence:
-                            aliases = evidence
-                            break
+            presentation = ImagePresentation(lambda item: self._version_payload(item, root, payload_cache))
             if source == "provider":
-                structure = ImagePresentation(
-                    lambda item: self._version_payload(item, root, payload_cache)
-                ).resolve(structure, versions, asset_views)
-                aliases.update(_inline_aliases(structure))
+                structure = presentation.resolve(structure, versions, asset_views)
             tool_kind = None
             if source == "provider" and node["role"] == "assistant":
                 if "history_api_tool_output" in warnings:
@@ -562,7 +482,7 @@ class Viewer:
                     ),
                     "versions": len(versions),
                     "source": source,
-                    "assets": _visible_assets(asset_views, aliases, structure),
+                    "assets": presentation.visible_assets(asset_views, versions, structure),
                 }
             )
         # Earlier captures marked only outputs. Match a contiguous sequence

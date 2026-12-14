@@ -243,9 +243,102 @@ def _image_contexts(blocks: list, *, card_titles: bool = False) -> dict[str, dic
     return {label: frames[0] for label, frames in rows.items() if len(frames) == 1}
 
 
+def _restore_ordered_images(structure: list, observed: list, verified: set[str]) -> None:
+    # Cards without matching captions need a complete one-to-one sequence.
+    slots = [b for b in _structure_blocks(structure) if b.get("component") == "asyncimage"]
+    if not slots or any(b.get("component") == "asyncimagegroup" for b in _structure_blocks(structure)):
+        return
+    images = [b for b in _structure_blocks(observed) if b.get("kind") == "image"]
+    if len(images) != len(slots):
+        return
+    if verified:
+        keys = {b["asset_key"] for b in images if isinstance(b.get("asset_key"), str)}
+        if keys != verified or len(keys) != len(slots):
+            return
+        if sum(b.get("component") == "asyncimage" for b in _structure_blocks(observed)) != len(slots):
+            return
+    elif len(slots) != 1 or images[0].get("source_unavailable") is not True:
+        return
+    if any(slot.get("children") and slot["children"] != [image] for slot, image in zip(slots, images)):
+        return
+    for slot, image in zip(slots, images):
+        slot["children"] = [deepcopy(image)]
+
+
+def _inline_aliases(blocks: list) -> set[tuple[str, str]]:
+    aliases = set()
+    for block in _structure_blocks(blocks):
+        key, legacy = block.get("asset_key"), block.get("legacy_asset_key")
+        if block.get("kind") == "image" and isinstance(key, str) and isinstance(legacy, str):
+            scope, separator, _digest = key.partition(":inline:")
+            if separator and legacy.startswith(scope + ":asset:"):
+                aliases.add((legacy, key))
+    return aliases
+
+
+def _visible_assets(
+    assets: list[dict[str, Any]], aliases: set[tuple[str, str]], structure: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    verified = {asset["key"]: asset for asset in assets if asset["url"]}
+    if not verified:
+        return assets
+    names = Counter(asset["name"] for asset in verified.values())
+    # Lazy placeholders and repeated images can shift numeric DOM keys.
+    # Multiple positions can refer to one uniquely named, verified inline image.
+    observed = {key for _, key in aliases}
+    named = {
+        (key.partition(":inline:")[0], asset["name"]): key
+        for key, asset in verified.items()
+        if key in observed and ":inline:" in key and asset["mime"].lower().startswith("image/")
+        and asset["name"] and asset["name"] != "内嵌图片" and names[asset["name"]] == 1
+    }
+    for asset in assets:
+        scope, _, index = asset["key"].partition(":asset:")
+        name = asset["name"]
+        if index.isdecimal() and (scope, name) in named:
+            aliases.add((asset["key"], named[scope, name]))
+
+    # Older DOM captures assigned numeric keys before recording explicit aliases.
+    # Require the image's position and unique archived title to agree.
+    images = (block for block in _structure_blocks(structure) if block.get("kind") == "image")
+    for position, block in enumerate(images):
+        key = block.get("asset_key")
+        if not isinstance(key, str) or key not in verified or block.get("legacy_asset_key"):
+            continue
+        scope, separator, _digest = key.partition(":inline:")
+        asset = verified[key]
+        name = asset["name"]
+        if separator and asset["mime"].lower().startswith("image/") and names[name] == 1 and block.get("alt") == name:
+            aliases.add((f"{scope}:asset:{position}", key))
+
+    replacements = {(legacy, verified[key]["name"]) for legacy, key in aliases if key in verified}
+    return [
+        asset for asset in assets
+        if not (
+            asset["status"] == "referenced_only"
+            and (not asset["mime"] or asset["mime"].lower().startswith("image/"))
+            and (asset["key"], asset["name"]) in replacements
+        )
+    ]
+
+
 class ImagePresentation:
     def __init__(self, payload: Callable[[sqlite3.Row], dict[str, Any]]) -> None:
         self.payload = payload
+
+    def visible_assets(self, assets: list, versions: list, structure: list) -> list:
+        if not any(a["status"] == "referenced_only" and ":asset:" in a["key"] for a in assets):
+            return assets
+        if not any(a["url"] and ":inline:" in a["key"] for a in assets):
+            return assets
+        # Different lazy-load passes can identify different subsets of the same images.
+        aliases = _inline_aliases(structure)
+        for version in reversed(versions):
+            if version["stream_state"] == "settled":
+                blocks = self.payload(version).get("structure")
+                if isinstance(blocks, list):
+                    aliases.update(_inline_aliases(blocks))
+        return _visible_assets(assets, aliases, structure)
 
     def resolve(self, structure: list, versions: list, assets: list) -> list:
         structure = deepcopy(structure)
@@ -253,7 +346,9 @@ class ImagePresentation:
         verified = {asset["key"] for asset in assets if asset["url"] and ":inline:" in asset["key"]}
         has_icons = any(b.get("component") == "icon" and b.get("options", {}).get("name") not in _BUNDLED_ICONS
                         for b in _structure_blocks(structure))
-        if not verified and not has_icons:
+        if not verified and not has_icons and not any(
+            b.get("component") in {"asyncimage", "asyncimagegroup"} for b in _structure_blocks(structure)
+        ):
             return structure
         named = [(asset["name"], asset["key"]) for asset in assets
                  if asset["key"] in verified and asset.get("name")]
@@ -285,14 +380,21 @@ class ImagePresentation:
             observations.append(raw)
         if has_icons and observations:
             _restore_icons(structure, observations)
-        if not verified:
-            return structure
-        self._restore_image_contexts(structure, observations, verified)
+        if verified:
+            self._restore_image_contexts(structure, observations, verified)
+        # Never replace a verified image with an unavailable placeholder.
+        latest = next((raw for raw in observations if any(
+            b.get("kind") == "image" for b in _structure_blocks(raw)
+        )), None)
+        if latest and any(b.get("source_unavailable") is True for b in _structure_blocks(latest)):
+            self._restore_image_contexts(structure, [latest], None)
+        if latest:
+            _restore_ordered_images(structure, latest, verified)
         return self._restore_image_groups(structure, observations, verified)
 
     def _restore_image_contexts(
         self, structure: list[dict[str, Any]], observations: list[list],
-        verified: set[str],
+        verified: set[str] | None,
     ) -> None:
         # Citation chips can rewrite the trailing text of a card. Try the full
         # row text first, then a unique explicit or standalone bold title.
@@ -312,8 +414,12 @@ class ImagePresentation:
                     if not isinstance(image, dict) or image.get("kind") != "image":
                         continue
                     key = image.get("asset_key")
-                    if isinstance(key, str) and key in verified:
-                        slots.pop(label)["children"] = [deepcopy(image)]
+                    if verified is None:
+                        if image.get("source_unavailable") is not True:
+                            continue
+                    elif not isinstance(key, str) or key not in verified:
+                        continue
+                    slots.pop(label)["children"] = [deepcopy(image)]
 
     def _restore_image_groups(
         self, structure: list[dict[str, Any]], observations: list[list],
@@ -330,8 +436,11 @@ class ImagePresentation:
             for heading, (_, _, grid) in _section_image_groups(raw, observed=True).items():
                 if heading not in sections:
                     continue
-                if not any(block.get("asset_key") in keys for block in _structure_blocks([grid])
-                           if block.get("kind") == "image" and isinstance(block.get("asset_key"), str)):
+                if not any(
+                    block.get("source_unavailable") is True or
+                    (isinstance(block.get("asset_key"), str) and block["asset_key"] in keys)
+                    for block in _structure_blocks([grid]) if block.get("kind") == "image"
+                ):
                     continue
                 items, index, _ = sections.pop(heading)
                 items[index] = deepcopy(grid)

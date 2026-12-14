@@ -10,7 +10,7 @@ from __future__ import annotations
 from cca.api.server import create_server
 from cca.multi_account import AccountRouter
 from cca.rebuild import rebuild_from_raw
-from cca.viewer import _visible_assets
+from cca.render.images import _visible_assets
 
 from tests.support import ArchiveTestBase, EventFactory, HttpClient
 
@@ -24,8 +24,10 @@ class ViewerApiTests(ArchiveTestBase):
                  "status": "verified_blob"}
         missing = dict(saved, key="m:asset:0", url=None, status="referenced_only")
         other = dict(missing, key="m:attachment:0")
-        aliases = {"m:asset:1": saved["key"]}
+        aliases = {("m:asset:1", saved["key"])}
         self.assertEqual(_visible_assets([missing, saved], aliases.copy(), []), [saved])
+        shifted = dict(missing, key="m:asset:1")
+        self.assertEqual(_visible_assets([missing, shifted, saved], aliases.copy(), []), [saved])
         self.assertEqual(_visible_assets([other, saved], aliases.copy(), []), [other, saved])
         ambiguous = [missing, saved, dict(saved, key="m:inline:b")]
         self.assertEqual(_visible_assets(ambiguous, aliases.copy(), []), ambiguous)

@@ -96,6 +96,11 @@ class ImagePresentationTests(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 result = self.resolver.resolve(source, versions, available)
                 self.assertEqual([keyed_image], result[0]["children"][1]["children"])
+        unavailable = {"kind": "image", "alt": None, "source_unavailable": True}
+        result = self.resolver.resolve(source, [observe(unavailable)], [])
+        self.assertEqual([unavailable], result[0]["children"][1]["children"])
+        result = self.resolver.resolve(source, [keyed, observe(unavailable)], assets)
+        self.assertEqual([keyed_image], result[0]["children"][1]["children"])
         self.assertNotIn("asset_key", legacy_image)
 
     def test_markdown_does_not_mark_a_populated_frame_missing(self):
@@ -134,6 +139,19 @@ class ImagePresentationTests(unittest.TestCase):
             {"stream_state": "settled", "payload": {"structure": observed}},
         ], self.assets)
         self.assertEqual(source, result)
+
+    def test_empty_image_query_uses_the_authored_layout(self):
+        source = '<box><AsyncImageGroup query={[""]} fallback={<box><text>Practice Test</text></box>} /></box>'
+        self.assertEqual(derive_structure(source), derive_structure('<box><box><text>Practice Test</text></box></box>'))
+
+    def test_ordered_slots_require_complete_distinct_images(self):
+        source = derive_structure('<box><AsyncImage query="one"/><AsyncImage query="two"/></box>')
+        second = deepcopy(self.frame)
+        second["children"][0]["asset_key"] = "synthetic:inline:second"
+        versions = [{"stream_state": "settled", "payload": {"structure": [self.frame, second]}}]
+        self.assertEqual(source, self.resolver.resolve(source, versions, self.assets))
+        result = self.resolver.resolve(source, versions, self.assets + [{"key": "synthetic:inline:second", "url": "/two"}])
+        self.assertEqual([second["children"][0]], result[0]["children"][1]["children"])
 
     def test_flat_observed_images_are_grouped_under_their_unique_heading(self):
         source = derive_structure('## Unique section\n\n<AsyncImageGroup query={["one","two"]}/>')

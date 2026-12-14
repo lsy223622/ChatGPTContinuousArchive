@@ -843,8 +843,15 @@
       if (/^(?:\d{1,3}(?:\.\d+)?%) (?:\d{1,3}(?:\.\d+)?%)$/.test(options.position || "")) picture.style.objectPosition = options.position;
       images.used.add(block.asset_key);
       container.appendChild(preview);
+    } else if (block.source_unavailable === true) {
+      var placeholder = el("span", "inline-image-missing source-unavailable");
+      placeholder.title = ui("原网页图片不可用", "Image unavailable on the original page");
+      placeholder.setAttribute("role", "img");
+      placeholder.setAttribute("aria-label", placeholder.title);
+      sanitizeMarkup('<svg viewBox="0 0 24 24">' + window.ccaIconShapes.image + '</svg>', placeholder);
+      container.appendChild(placeholder);
     } else {
-      container.appendChild(el("span", "inline-image-missing", ui("图片未归档", "Image unavailable")));
+      container.appendChild(el("span", "inline-image-missing", ui("图片未归档", "Image not archived")));
     }
   }
 

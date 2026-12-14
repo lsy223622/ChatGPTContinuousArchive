@@ -127,7 +127,8 @@ class ReadableMarkdownRenderer:
             versions_by_node.setdefault(version["node_id"], []).append(version)
 
         assets = self.db.query_all(
-            "SELECT * FROM asset_refs WHERE conversation_id = ? ORDER BY created_at, id",
+            "SELECT a.*, b.mime_hint AS blob_mime FROM asset_refs a LEFT JOIN blobs b ON a.blob_sha256 = b.sha256 "
+            "WHERE a.conversation_id = ? ORDER BY a.created_at, a.id",
             (conversation_id,),
         )
         assets_by_node: dict[str, list[sqlite3.Row]] = {}
@@ -155,6 +156,7 @@ class ReadableMarkdownRenderer:
 
         # Choose the displayed version per node first, so the header can report
         # how many archived nodes actually have renderable content.
+        shown_asset_ids: set[str] = set()
         prepared: list[
             tuple[
                 sqlite3.Row,
@@ -173,15 +175,20 @@ class ReadableMarkdownRenderer:
                 bool((version["text"] or "").strip()) or bool(structure)
             )
             assets_for_node = assets_by_node.get(node["id"], [])
+            presentation = ImagePresentation(self._version_payload)
+            image_assets = [
+                {"key": asset["asset_key"], "name": (asset["display_name"] or "").strip(),
+                 "mime": asset["mime_hint"] or asset["blob_mime"] or "", "status": asset["status"],
+                 "url": asset["blob_sha256"] if asset["status"] == "verified_blob" else None}
+                for asset in assets_for_node
+            ]
             if source == "provider":
-                image_assets = [
-                    {"key": asset["asset_key"], "name": (asset["display_name"] or "").strip(),
-                     "url": asset["blob_sha256"] if asset["status"] == "verified_blob" else None}
-                    for asset in assets_for_node
-                ]
-                structure = ImagePresentation(self._version_payload).resolve(
-                    structure, versions, image_assets,
-                )
+                structure = presentation.resolve(structure, versions, image_assets)
+            visible = presentation.visible_assets(image_assets, versions, structure)
+            if len(visible) != len(image_assets):
+                keys = {a["key"] for a in visible}
+                shown_asset_ids.update(a["id"] for a in assets_for_node if a["asset_key"] not in keys)
+                assets_for_node = [a for a in assets_for_node if a["asset_key"] in keys]
             # Provider history responses also contain hidden system/tool/reasoning
             # entries with no rendered body. The web UI does not render those, so
             # they must not become "_无可显示正文_" archive entries either.
@@ -206,7 +213,6 @@ class ReadableMarkdownRenderer:
         skipped_nodes = len(nodes) - len(prepared)
 
         lines: list[str] = []
-        shown_asset_ids: set[str] = set()
         title = conversation["title"] or "未命名会话"
         lines.append(f"# {escape_inline(title)}")
         lines.append("")
@@ -482,6 +488,9 @@ class ReadableMarkdownRenderer:
             lines.append(f"{label}（链接域名：{host}）" if host else label)
             lines.append("")
         elif kind == "image":
+            if block.get("source_unavailable") is True:
+                lines.extend(("[原网页图片不可用]", ""))
+                return
             alt = escape_inline(block.get("alt"))
             lines.append(f"[图片{': ' + alt if alt else ''}]")
             lines.append("")

@@ -36,9 +36,11 @@ Select **Enable history sync** under **History sync**. Leave the browser and ser
 
 | Action | When to use it |
 | --- | --- |
-| **Manual → Full scan** | Recheck all conversations and their updates, including after upgrades |
+| **Manual → Full scan** | Re-read all listed conversations, revisit media pages and retry unavailable files. Verified local blobs are reused. |
 | **Manual → Capture full thread** | Collect the current page, inline images and attachments |
 | **Sync** | Retry an individual failed conversation |
+
+An image icon indicates that the original page explicitly marked the image unavailable. Hover for details. Other missing images appear as “Image not archived”. Scheduled scans skip files confirmed unavailable.
 
 Some images require a live ChatGPT page. The extension opens a dedicated scan window as needed and reuses it for the batch. Leave part of it visible and avoid manual scrolling or navigation. Minimizing or fully covering it can pause scrolling. Restore visibility to continue. The extension closes its managed scan tab after the batch.
 
