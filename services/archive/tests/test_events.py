@@ -52,6 +52,7 @@ class EventIngestTests(ArchiveTestBase):
         conversation = self.factory.conversation_observed("conv-asset-name", title="Asset")
         message = self.factory.message_observed("conv-asset-name", "m-asset", "attachment")
         asset = self.factory.asset_referenced("conv-asset-name", "m-asset", "asset-name")
+        asset["payload"]["provider_file_id"] = "file-report"
         asset["payload"]["suggested_filename"] = "report.pdf"
         results = self.post_events_results([conversation, message, asset])
         self.assertEqual(["durable_accepted", "durable_accepted", "durable_accepted"], [r["status"] for r in results])

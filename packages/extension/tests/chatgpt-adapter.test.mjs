@@ -262,6 +262,25 @@ test("live adapter: modern image reference is retained with its assistant messag
   assert.equal(assistant.assets[0].suggestedFilename, "synthetic chart.png");
 });
 
+test("live adapter distinguishes explicit unavailable images from lazy inline slots", () => {
+  const { CCA } = load();
+  const fixture = createModernChatGptFixture();
+  const body = fixture.activeMain.querySelector("[data-dil-message-id]");
+  const img = createNode("img", { alt: "Chart", src: "https://images.openai.com/chart" });
+  img.complete = false;
+  body.children.push(img, createNode("div", {
+    "data-d-component": "box", role: "img", "aria-label": "Image unavailable",
+  }));
+  const reply = () => read(CCA, fixture).page.messages.find((entry) => entry.role === "assistant");
+  const pending = reply();
+  assert.equal(pending.assets.length, 0);
+  assert.equal(pending.structure.filter((block) => block.source_unavailable).length, 1);
+  Object.assign(img, { complete: true, naturalWidth: 120, naturalHeight: 120 });
+  body.children.push(img);
+  assert.equal(reply().assets.length, 1);
+  assert.match(reply().assets[0].assetKey, /:inline:/);
+});
+
 test("live adapter preserves image positions in a long structured reply", () => {
   const { CCA } = load();
   const fixture = createModernChatGptFixture({

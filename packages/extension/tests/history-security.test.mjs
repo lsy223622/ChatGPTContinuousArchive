@@ -702,6 +702,7 @@ test("full and incremental scans share a durable page queue while only full refr
   for (const full of [false, true]) {
     const starts = [];
     const state = persistedHistoryState({ nextDiscoveryAt: NOW - 1 });
+    state.assetTasks.key1 = { ...assetState(null).assetTasks.key1, status: "failed", attempts: 1, lastError: "file_not_found" };
     const unchanged = { id: "conv1", title: "Unchanged", update_time: Number(state.items.conv1.updateTime) };
     const added = { id: "new-chat", title: "New", update_time: Number(unchanged.update_time) + 60 };
     const { CCA, sync, chrome, clock, calls } = persistedSetup({
@@ -718,6 +719,7 @@ test("full and incremental scans share a durable page queue while only full refr
     if (full) await sync.fullScan();
     else assert.equal((await sync.tick()).phase, "discover");
     await sync.tick();
+    assert.equal((await sync.status()).assets_failed, full ? 0 : 1);
     const interval = full ? 30_000 : 60_000;
     clock.ms += interval;
     assert.equal((await sync.tick()).captured, "new-chat");
@@ -1840,6 +1842,7 @@ test("history captures tool multimodal images, code interpreter blocks, and cont
           parent: "n2",
           message: {
             id: "t-img",
+            metadata: { attachments: [{ id: "file-chart123", name: "chart.png" }] },
             author: { role: "tool" },
             create_time: 1700000820,
             content: {
@@ -1896,6 +1899,9 @@ test("history captures tool multimodal images, code interpreter blocks, and cont
   const assetRef = events.find((e) => e.event_type === "asset_referenced" && e.message_ref === "chatgpt:t-img");
   assert.ok(assetRef, "tool multimodal asset_pointer should emit asset_referenced");
   assert.equal(assetRef.payload.provider_file_id, "file-chart123");
+  assert.equal(assetRef.payload.display_name, "chart.png");
+  assert.equal(assetRef.payload.byte_size_hint, 2048);
+  assert.equal(events.filter((e) => e.payload.provider_file_id === "file-chart123").length, 1);
 
   const finalMsg = messages.find((e) => e.message_ref === "chatgpt:a-final");
   assert.deepEqual(JSON.parse(JSON.stringify(finalMsg.payload.citation_sources)), {

@@ -73,7 +73,7 @@ namespace CCA {
     | { kind: "table"; rows: string[][] }
     | { kind: "math"; text: string; tex?: string }
     | { kind: "link"; text: string; target_host: string | null }
-    | { kind: "image"; alt: string | null; asset_key?: string; legacy_asset_key?: string }
+    | { kind: "image"; alt: string | null; asset_key?: string; legacy_asset_key?: string; source_unavailable?: true }
     | { kind: "svg"; markup: string }
     | {
         kind: "choices";

@@ -90,6 +90,7 @@ PAYLOAD_FIELDS = {
     "asset_referenced": frozenset(
         {
             "asset_key",
+            "provider_file_id",
             "message_key",
             "display_name",
             "suggested_filename",
@@ -518,6 +519,7 @@ def _parse_asset_payload(event: ParsedEvent) -> dict:
     if unknown:
         warnings.append(WARN_UNKNOWN_PAYLOAD_FIELDS)
 
+    _optional_str(payload.get("provider_file_id"), max_len=MAX_MESSAGE_KEY, allow_empty=False)
     asset_key = payload.get("asset_key")
     if not isinstance(asset_key, str) or not asset_key or len(asset_key) > MAX_MESSAGE_KEY:
         raise _Invalid(errors.INVALID_PAYLOAD)

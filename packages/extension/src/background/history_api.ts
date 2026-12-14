@@ -1444,6 +1444,9 @@ namespace CCA {
       if (full) {
         state.doneCount = Object.values(state.items).filter((item) => item.status === "done").length;
         state.failedCount = Object.values(state.items).filter((item) => item.status === "failed").length;
+        // Rebuild transfers from the newly discovered details. Verified bytes are
+        // still resolved by the archive, but previous failures cannot veto a scan.
+        state.assetTasks = {};
         state.fullDiscoveryDone = true;
         state.pendingFullScan = false;
       }
@@ -2419,46 +2422,55 @@ namespace CCA {
         const attachments = isRecord(message.metadata) && Array.isArray(message.metadata.attachments)
           ? message.metadata.attachments.filter(isRecord)
           : [];
+        const files = new Map<string, Record<string, unknown>>();
         let assetIndex = 0;
         for (const attachment of attachments) {
           assetIndex += 1;
-          const attachmentId = isNonEmptyString(attachment.id) ? attachment.id : String(assetIndex);
-          events.push(this.envelope(
-            "asset_referenced", now, observedAt, conversationKey, messageKey,
-            {
-              asset_key: `chatgpt:${messageId}:attachment:${attachmentId}`,
-              message_key: messageKey,
-              display_name: typeof attachment.name === "string" ? attachment.name.slice(0, 512) : null,
-              mime_hint: typeof attachment.mime_type === "string" ? attachment.mime_type.slice(0, 128) : null,
-              byte_size_hint: typeof attachment.size === "number" ? attachment.size : null,
-              provider_file_id: attachmentId,
-              status: "referenced_only",
-              origin_kind: "history_api_reference",
-              completeness: PROVIDER_COMPLETENESS,
-              warnings: ["history_api_reference", "bytes_not_downloaded"],
-            },
-          ));
+          const fileId = isNonEmptyString(attachment.id) ? attachment.id : null;
+          if (fileId && files.has(fileId)) continue;
+          const attachmentId = fileId ?? String(assetIndex);
+          const reference: Record<string, unknown> = {
+            asset_key: `chatgpt:${messageId}:attachment:${attachmentId}`,
+            message_key: messageKey,
+            display_name: typeof attachment.name === "string" ? attachment.name.slice(0, 512) : null,
+            mime_hint: typeof attachment.mime_type === "string" ? attachment.mime_type.slice(0, 128) : null,
+            byte_size_hint: typeof attachment.size === "number" ? attachment.size : null,
+            ...(fileId ? { provider_file_id: fileId } : {}),
+            status: "referenced_only",
+            origin_kind: "history_api_reference",
+            completeness: PROVIDER_COMPLETENESS,
+            warnings: ["history_api_reference", "bytes_not_downloaded"],
+          };
+          if (fileId) files.set(fileId, reference);
+          events.push(this.envelope("asset_referenced", now, observedAt, conversationKey, messageKey, reference));
         }
         const content = isRecord(message.content) ? message.content : null;
         const parts = content && Array.isArray(content.parts) ? content.parts : [];
         for (let partIndex = 0; partIndex < parts.length; partIndex++) {
           const part = parts[partIndex];
           if (!isRecord(part) || !isNonEmptyString(part.asset_pointer)) continue;
-          events.push(this.envelope(
-            "asset_referenced", now, observedAt, conversationKey, messageKey,
-            {
-              asset_key: `chatgpt:${messageId}:multimodal:${partIndex + 1}`,
-              message_key: messageKey,
-              display_name: null,
-              mime_hint: typeof part.mime_type === "string" ? part.mime_type.slice(0, 128) : null,
-              byte_size_hint: typeof part.size_bytes === "number" ? part.size_bytes : null,
-              provider_file_id: String(part.asset_pointer).replace(/^[a-z][a-z0-9_-]*:\/\//i, ""),
-              status: "referenced_only",
-              origin_kind: "history_api_reference",
-              completeness: PROVIDER_COMPLETENESS,
-              warnings: ["history_api_reference", "asset_pointer", "bytes_not_downloaded"],
-            },
-          ));
+          const fileId = String(part.asset_pointer).replace(/^[a-z][a-z0-9_-]*:\/\//i, "");
+          if (!fileId) continue;
+          const existing = files.get(fileId);
+          if (existing) {
+            if (typeof part.mime_type === "string") existing.mime_hint ??= part.mime_type.slice(0, 128);
+            if (typeof part.size_bytes === "number") existing.byte_size_hint ??= part.size_bytes;
+            continue;
+          }
+          const reference: Record<string, unknown> = {
+            asset_key: `chatgpt:${messageId}:multimodal:${partIndex + 1}`,
+            message_key: messageKey,
+            display_name: null,
+            mime_hint: typeof part.mime_type === "string" ? part.mime_type.slice(0, 128) : null,
+            byte_size_hint: typeof part.size_bytes === "number" ? part.size_bytes : null,
+            provider_file_id: fileId,
+            status: "referenced_only",
+            origin_kind: "history_api_reference",
+            completeness: PROVIDER_COMPLETENESS,
+            warnings: ["history_api_reference", "asset_pointer", "bytes_not_downloaded"],
+          };
+          files.set(fileId, reference);
+          events.push(this.envelope("asset_referenced", now, observedAt, conversationKey, messageKey, reference));
         }
       }
       return events;

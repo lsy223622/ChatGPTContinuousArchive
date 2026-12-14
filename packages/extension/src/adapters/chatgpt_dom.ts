@@ -556,6 +556,11 @@ namespace CCA {
       const component = domComponent === "col" ? "column" : domComponent === "badge" ? "text" :
         domComponent === "image" && output !== blocks ? "asyncimage" : domComponent;
       const role = attrText(node, "role").toLowerCase();
+      if (domComponent === "box" && role === "img" &&
+          /^(?:Image unavailable|图片不可用|图像不可用)$/i.test(attrText(node, "aria-label"))) {
+        emit({ kind: "image", alt: null, source_unavailable: true });
+        return;
+      }
       const writing = attr(node, "data-oai-writing-block-surface") !== null;
       if (component === "row" && /aspect-ratio:/.test(attrText(node, "style"))) {
         const rowParts = childNodesOf(node).filter((child) => child.nodeType === 1);
@@ -718,6 +723,7 @@ namespace CCA {
     const seen: Record<string, boolean> = {};
     const add = (element: ElementLike | DomChildLike, fallbackName: string | null): void => {
       const inlineImage = observedImage(element, messageKey);
+      if (!inlineImage && tagNameOf(element) === "img" && !imageUsable(element as ElementLike)) return;
       const display =
         attrText(element, "alt") ||
         attrText(element, "title") ||
@@ -728,13 +734,17 @@ namespace CCA {
         attrText(element, "data-asset-id") ||
         attrText(element, "data-file-id");
       const stableId = rawStableId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 96);
-      let key = inlineImage ? inlineImage.key : stableId.length > 0
+      // A lazy inline image has no stable key until its source loads. Keep
+      // the layout slot, but never turn its temporary position into a file.
+      if (!inlineImage && !stableId && tagNameOf(element) === "img") {
+        const img = element as unknown as HTMLImageElement;
+        const source = img.currentSrc || attrText(element, "src");
+        if (inlineImageUrl(source) || chatGptImageBlobUrl(source) ||
+            (attr(element, "data-mime") === null && (!source || img.complete === false))) return;
+      }
+      const key = inlineImage ? inlineImage.key : stableId.length > 0
         ? `${messageKey}:asset:${stableId}`
         : `${messageKey}:asset:${assets.length}`;
-      if (seen[key] && inlineImage) return;
-      if (seen[key]) {
-        key = `${messageKey}:asset:${assets.length}`;
-      }
       if (seen[key]) return;
       seen[key] = true;
       const warnings: string[] = [];
@@ -756,7 +766,7 @@ namespace CCA {
       });
     };
     for (const img of toArray(root.querySelectorAll("img"))) {
-      if (observedImage(img, messageKey) || imageUsable(img)) add(img, null);
+      add(img, null);
     }
     for (const attachment of toArray(roleElement.querySelectorAll('[data-testid*="attachment"]'))) {
       add(attachment, textOf(attachment) || null);
